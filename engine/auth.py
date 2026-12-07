@@ -96,3 +96,12 @@ def set_member_ban(admin_client, user_id, banned):
         user_id, {"ban_duration": duration}
     )
     return response.user
+
+
+# Explicit public authentication/admin API for app.py imports.
+__all__ = [
+    "get_supabase_client", "current_user", "sign_up", "sign_in",
+    "sign_out", "send_password_reset", "is_admin",
+    "get_supabase_admin_client", "list_members",
+    "update_member_profile", "set_member_ban",
+]
