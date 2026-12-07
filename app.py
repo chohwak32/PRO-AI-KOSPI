@@ -6,6 +6,7 @@ from engine.market_data import get_market_snapshot, get_history
 from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
+from engine.research_sources import load_public_research
 from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban
 
 st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide")
@@ -101,7 +102,7 @@ elif auth_client is None:
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
-    pages=["오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"]
+    pages=["오늘의 발견","통합 인텔리전스","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"]
     if is_admin(user):
         pages.insert(0, "관리자")
     page=st.radio("메뉴",pages)
@@ -221,6 +222,42 @@ if page=="관리자":
                 st.info("아직 가입한 회원이 없습니다.")
         except Exception:
             st.error("회원 목록을 불러오지 못했습니다. service_role 키가 정확한지, Supabase Auth API 접근이 가능한지 확인해 주세요.")
+elif page=="통합 인텔리전스":
+    st.subheader("KRX × 삼프로TV × 미국주식 통합 인텔리전스")
+    st.caption("시장 수치는 KRX 일별 데이터 기반이며, 콘텐츠 피드는 공개적으로 접근 가능한 자료만 표시합니다.")
+    left, middle, right = st.columns(3)
+    left.metric("분석 대상", f"{len(ranked):,}개 종목")
+    middle.metric("상승 종목 비중", f"{ranked.change_pct.gt(0).mean()*100:.1f}%")
+    right.metric("평균 등락률", f"{ranked.change_pct.mean():+.2f}%")
+    st.markdown("#### KRX 시장 데이터")
+    st.caption(str(note) + " · 화면 분석 시각 " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
+    st.dataframe(
+        ranked.head(15)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]]
+        .rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","close":"종가","change_pct":"등락률(%)","volume":"거래량","score":"AI 점수","signal":"신호","reason":"기술적 분석 근거"}),
+        use_container_width=True, hide_index=True
+    )
+    st.markdown("#### 공개 콘텐츠 모니터링")
+    with st.spinner("공개 콘텐츠 피드를 확인하고 있습니다..."):
+        items, source_status, collected_at = load_public_research()
+    for status in source_status:
+        if "실패" in status:
+            st.warning(status)
+        elif "미설정" in status:
+            st.info(status)
+        else:
+            st.success(status)
+    if items:
+        for item in items:
+            with st.expander("[" + item["출처"] + "] " + item["제목"]):
+                if item["게시 시각"]:
+                    st.caption("게시 시각: " + item["게시 시각"])
+                if item["요약"]:
+                    st.write(item["요약"])
+                st.markdown("[원문 열기](" + item["링크"] + ")")
+    else:
+        st.info("현재 표시할 공개 콘텐츠가 없습니다. 피드 연결 상태와 공개 여부를 확인해 주세요.")
+    st.caption("피드 수집 확인 시각(UTC): " + collected_at)
+    st.warning("콘텐츠 제목·요약은 투자 의견의 사실성을 보증하지 않습니다. 영상 전체 분석 및 삼프로TV 로그인/유료 자료는 이 공개 피드 기능에 포함되지 않습니다.")
 elif page=="오늘의 발견":
     a,b,c,d=st.columns(4)
     a.metric("분석 종목",str(len(ranked))+"개")
