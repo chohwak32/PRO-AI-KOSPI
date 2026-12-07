@@ -4,14 +4,13 @@ Only publicly accessible RSS/Atom feeds are consumed. No login/session bypass,
 private content scraping, or automated extraction of paywalled material.
 """
 from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 import re
 import xml.etree.ElementTree as ET
 
 import requests
 import streamlit as st
 
-YOUTUBE_HANDLE_URL = "https://www.youtube.com/@미국주식"
+YOUTUBE_CHANNEL_ID = "UCMupe3fvv1-Hi3SRxZzSsTw"
 
 
 def _secret(name, default=""):
@@ -22,26 +21,8 @@ def _secret(name, default=""):
 
 
 def _youtube_channel_id():
-    configured = str(_secret("YOUTUBE_CHANNEL_ID", "")).strip()
-    if configured:
-        return configured
-    response = requests.get(
-        YOUTUBE_HANDLE_URL,
-        headers={"User-Agent": "Mozilla/5.0 (compatible; PICKSTOCKAI/1.0)"},
-        timeout=12,
-    )
-    response.raise_for_status()
-    html = response.text
-    patterns = [
-        r'"channelId":"(UC[0-9A-Za-z_-]{22})"',
-        r'<meta itemprop="channelId" content="(UC[0-9A-Za-z_-]{22})"',
-        r'"externalId":"(UC[0-9A-Za-z_-]{22})"',
-    ]
-    for pattern in patterns:
-        match = re.search(pattern, html)
-        if match:
-            return match.group(1)
-    raise ValueError("유튜브 채널 ID를 공개 페이지에서 확인하지 못했습니다.")
+    # Verified public channel ID for @미국주식 - 미국 주식 채널, 에디 Eddie.
+    return str(_secret("YOUTUBE_CHANNEL_ID", YOUTUBE_CHANNEL_ID)).strip()
 
 
 def _parse_feed(url, source, limit=12):
