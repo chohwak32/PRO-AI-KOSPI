@@ -6,7 +6,7 @@ from engine.market_data import get_market_snapshot, get_history
 from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
-from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin
+from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban
 
 st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide")
 st.markdown("""
@@ -151,7 +151,76 @@ if page=="관리자":
     st.subheader("PICKSTOCK AI 관리자")
     st.success("관리자 인증 완료")
     st.write("관리자 이메일: " + str(user.get("email", "")))
-    st.caption("현재 관리자 권한은 서버 코드의 허용 이메일 목록으로 판별합니다. 사용자 메타데이터를 통한 자가 권한 상승은 허용하지 않습니다.")
+    st.caption("회원 계정 조회·프로필 수정·로그인 정지/해제를 관리합니다. 비밀번호는 조회하거나 표시하지 않습니다.")
+
+    admin_client = get_supabase_admin_client()
+    if admin_client is None:
+        st.error("회원 관리 기능을 사용하려면 Streamlit Cloud → Settings → Secrets에 SUPABASE_SERVICE_ROLE_KEY를 서버 비밀값으로 추가해야 합니다.")
+        st.code('SUPABASE_SERVICE_ROLE_KEY = "Supabase Dashboard → Project Settings → API Keys → service_role (secret)"', language="toml")
+        st.warning("이 키는 관리자 서버 기능 전용입니다. 채팅, GitHub 코드, 브라우저 코드에 입력하거나 공개하지 마세요.")
+    else:
+        try:
+            members = list_members(admin_client)
+            st.metric("전체 가입 회원", len(members))
+            rows = []
+            for member in members:
+                metadata = getattr(member, "user_metadata", None) or {}
+                rows.append({
+                    "이메일": getattr(member, "email", "") or "",
+                    "닉네임": metadata.get("display_name", ""),
+                    "가입일": str(getattr(member, "created_at", "") or ""),
+                    "최근 로그인": str(getattr(member, "last_sign_in_at", "") or ""),
+                    "이메일 인증": "완료" if getattr(member, "email_confirmed_at", None) else "미인증",
+                    "계정 상태": "정지" if getattr(member, "banned_until", None) else "정상",
+                    "회원 ID": getattr(member, "id", ""),
+                })
+            st.dataframe(pd.DataFrame(rows).drop(columns=["회원 ID"]), use_container_width=True, hide_index=True)
+            if members:
+                options = {
+                    f'{getattr(m, "email", "")} · {getattr(m, "id", "")}': m
+                    for m in members
+                }
+                chosen_label = st.selectbox("관리할 회원", list(options.keys()))
+                chosen = options[chosen_label]
+                chosen_id = getattr(chosen, "id", "")
+                chosen_email = getattr(chosen, "email", "") or ""
+                chosen_meta = getattr(chosen, "user_metadata", None) or {}
+                st.markdown("#### 회원 프로필")
+                st.write("선택 회원: " + chosen_email)
+                with st.form("admin_member_profile_form"):
+                    new_display_name = st.text_input("닉네임", value=chosen_meta.get("display_name", ""))
+                    save_profile = st.form_submit_button("닉네임 저장")
+                if save_profile:
+                    try:
+                        update_member_profile(admin_client, chosen_id, new_display_name.strip())
+                        st.success("회원 프로필을 수정했습니다.")
+                        st.rerun()
+                    except Exception:
+                        st.error("프로필 수정에 실패했습니다. Supabase 권한과 로그를 확인해 주세요.")
+                if chosen_email.strip().lower() == "bluse323@gmail.com":
+                    st.info("관리자 본인 계정은 실수로 잠그지 않도록 정지 기능을 비활성화했습니다.")
+                else:
+                    currently_banned = bool(getattr(chosen, "banned_until", None))
+                    if currently_banned:
+                        if st.button("회원 로그인 정지 해제", key="admin_unban_member"):
+                            try:
+                                set_member_ban(admin_client, chosen_id, False)
+                                st.success("회원 로그인을 다시 허용했습니다.")
+                                st.rerun()
+                            except Exception:
+                                st.error("정지 해제에 실패했습니다.")
+                    else:
+                        if st.button("회원 로그인 정지", key="admin_ban_member", type="secondary"):
+                            try:
+                                set_member_ban(admin_client, chosen_id, True)
+                                st.success("회원 로그인을 정지했습니다.")
+                                st.rerun()
+                            except Exception:
+                                st.error("회원 정지에 실패했습니다.")
+            else:
+                st.info("아직 가입한 회원이 없습니다.")
+        except Exception:
+            st.error("회원 목록을 불러오지 못했습니다. service_role 키가 정확한지, Supabase Auth API 접근이 가능한지 확인해 주세요.")
 elif page=="오늘의 발견":
     a,b,c,d=st.columns(4)
     a.metric("분석 종목",str(len(ranked))+"개")
