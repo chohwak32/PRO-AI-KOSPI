@@ -2,6 +2,15 @@ import os
 import streamlit as st
 from supabase import create_client
 
+# Explicit server-side administrator allowlist. Never trust user-editable metadata for roles.
+ADMIN_EMAILS = {"bluse323@gmail.com"}
+
+def is_admin(user=None):
+    user = user or current_user()
+    if not user:
+        return False
+    return str(user.get("email", "")).strip().lower() in ADMIN_EMAILS
+
 def _setting(name):
     try:
         value = st.secrets.get(name, "")
