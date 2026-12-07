@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from engine.market_data import get_market_snapshot, get_history
+from engine.market_data import get_market_snapshot, get_history, get_live_quotes
 from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
@@ -231,9 +231,27 @@ elif page=="통합 인텔리전스":
     right.metric("평균 등락률", f"{ranked.change_pct.mean():+.2f}%")
     st.markdown("#### KRX 시장 데이터")
     st.caption(str(note) + " · 화면 분석 시각 " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
+    market_view = ranked.head(15)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]].copy()
+    if settings["kis_ready"]:
+        try:
+            live = get_live_quotes(market_view["ticker"].tolist())
+            if not live.empty:
+                market_view = market_view.merge(live, on="ticker", how="left")
+                st.success("한국투자증권 실시간 현재가 연결")
+                st.dataframe(
+                    market_view[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]]
+                    .rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","live_price":"실시간 현재가","live_change_pct":"실시간 등락률(%)","score":"AI 점수","signal":"신호","reason":"기술적 분석 근거"}),
+                    use_container_width=True, hide_index=True
+                )
+            else:
+                st.warning("실시간 시세 응답이 비어 있어 KRX 일별 데이터만 표시합니다.")
+        except Exception as exc:
+            st.warning("실시간 시세 조회 실패. KRX 일별 데이터로 대체합니다: " + str(exc)[:180])
+    else:
+        st.info("실시간 현재가를 연결하려면 KIS_APP_KEY와 KIS_APP_SECRET을 Streamlit Secrets에 등록하세요. 아래는 KRX 일별 데이터입니다.")
     st.dataframe(
-        ranked.head(15)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]]
-        .rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","close":"종가","change_pct":"등락률(%)","volume":"거래량","score":"AI 점수","signal":"신호","reason":"기술적 분석 근거"}),
+        market_view[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]]
+        .rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","close":"KRX 종가","change_pct":"KRX 등락률(%)","volume":"거래량","score":"AI 점수","signal":"신호","reason":"기술적 분석 근거"}),
         use_container_width=True, hide_index=True
     )
     st.markdown("#### 공개 콘텐츠 모니터링")
