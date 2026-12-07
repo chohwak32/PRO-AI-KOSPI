@@ -6,6 +6,7 @@ from engine.market_data import get_market_snapshot, get_history
 from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
+from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset
 
 st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide")
 st.markdown("""
@@ -25,6 +26,76 @@ html,body,[class*="css"]{font-family:'DM Sans','Noto Sans KR',sans-serif}
 
 settings=get_settings()
 init_db()
+
+# Supabase email/password authentication
+auth_client = get_supabase_client()
+user = current_user()
+with st.sidebar:
+    st.markdown("---")
+    st.markdown("### 회원 서비스")
+    if auth_client is None:
+        st.warning("회원가입 기능을 활성화하려면 Streamlit 앱 설정 → Secrets에 SUPABASE_URL과 SUPABASE_ANON_KEY를 등록하세요.")
+    elif user:
+        st.success("로그인: " + str(user.get("display_name") or user.get("email")))
+        st.caption(str(user.get("email", "")))
+        if st.button("로그아웃", key="auth_logout", use_container_width=True):
+            sign_out(auth_client)
+            st.rerun()
+    else:
+        auth_tab, signup_tab, reset_tab = st.tabs(["로그인", "회원가입", "비밀번호 재설정"])
+        with auth_tab:
+            with st.form("login_form"):
+                login_email = st.text_input("이메일", key="login_email")
+                login_password = st.text_input("비밀번호", type="password", key="login_password")
+                login_submit = st.form_submit_button("로그인", use_container_width=True)
+            if login_submit:
+                try:
+                    if sign_in(auth_client, login_email.strip(), login_password):
+                        st.rerun()
+                except Exception as exc:
+                    st.error("로그인에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.")
+        with signup_tab:
+            with st.form("signup_form"):
+                signup_name = st.text_input("닉네임", max_chars=40)
+                signup_email = st.text_input("이메일", key="signup_email")
+                signup_password = st.text_input("비밀번호 (8자 이상)", type="password", key="signup_password")
+                signup_password2 = st.text_input("비밀번호 확인", type="password")
+                signup_submit = st.form_submit_button("무료 회원가입", use_container_width=True)
+            if signup_submit:
+                if not signup_name.strip() or not signup_email.strip():
+                    st.error("닉네임과 이메일을 입력해 주세요.")
+                elif len(signup_password) < 8:
+                    st.error("비밀번호는 8자 이상이어야 합니다.")
+                elif signup_password != signup_password2:
+                    st.error("비밀번호가 일치하지 않습니다.")
+                else:
+                    try:
+                        created_session = sign_up(auth_client, signup_email.strip(), signup_password, signup_name.strip())
+                        if created_session:
+                            st.success("회원가입 및 로그인이 완료되었습니다.")
+                            st.rerun()
+                        else:
+                            st.success("가입 요청이 접수되었습니다. 이메일 인증 링크를 확인한 뒤 로그인해 주세요.")
+                    except Exception:
+                        st.error("회원가입에 실패했습니다. 이미 가입된 이메일인지 또는 입력값을 확인해 주세요.")
+        with reset_tab:
+            with st.form("reset_form"):
+                reset_email = st.text_input("가입한 이메일", key="reset_email")
+                reset_submit = st.form_submit_button("재설정 이메일 보내기", use_container_width=True)
+            if reset_submit:
+                try:
+                    send_password_reset(auth_client, reset_email.strip())
+                    st.success("비밀번호 재설정 안내 이메일을 확인해 주세요.")
+                except Exception:
+                    st.error("메일 발송에 실패했습니다. 이메일 주소와 Supabase 설정을 확인해 주세요.")
+
+if auth_client is not None and user is None:
+    st.markdown('<div class="hero"><div class="eyebrow">✦ MEMBER ACCESS</div><h1>회원 전용 투자 인텔리전스</h1><p>로그인하거나 무료 회원가입 후 PICKSTOCK AI를 이용하세요.</p></div>', unsafe_allow_html=True)
+    st.info("왼쪽 회원 서비스에서 로그인 또는 무료 회원가입을 진행해 주세요.")
+    st.stop()
+elif auth_client is None:
+    st.info("회원가입·로그인 기능은 Supabase 연결 후 활성화됩니다. 현재는 공개 미리보기 모드입니다.")
+
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
