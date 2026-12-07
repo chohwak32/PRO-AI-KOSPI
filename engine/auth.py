@@ -63,3 +63,36 @@ def sign_out(client):
 
 def send_password_reset(client, email):
     client.auth.reset_password_email(email)
+
+
+def get_supabase_admin_client():
+    """Create a privileged client only on the Streamlit server, never in browser code."""
+    url = _setting("SUPABASE_URL")
+    service_key = _setting("SUPABASE_SERVICE_ROLE_KEY")
+    if not url or not service_key:
+        return None
+    if "supabase_admin_client" not in st.session_state:
+        st.session_state["supabase_admin_client"] = create_client(url, service_key)
+    return st.session_state["supabase_admin_client"]
+
+
+def list_members(admin_client):
+    """Return Supabase Auth users for the protected administrator screen."""
+    response = admin_client.auth.admin.list_users()
+    users = response if isinstance(response, list) else getattr(response, "users", [])
+    return sorted(users, key=lambda item: (getattr(item, "created_at", "") or ""), reverse=True)
+
+
+def update_member_profile(admin_client, user_id, display_name):
+    response = admin_client.auth.admin.update_user_by_id(
+        user_id, {"user_metadata": {"display_name": display_name}}
+    )
+    return response.user
+
+
+def set_member_ban(admin_client, user_id, banned):
+    duration = "876000h" if banned else "none"
+    response = admin_client.auth.admin.update_user_by_id(
+        user_id, {"ban_duration": duration}
+    )
+    return response.user
