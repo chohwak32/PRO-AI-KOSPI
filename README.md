@@ -9,6 +9,7 @@ Streamlit Community Cloud 공개 데모용 애플리케이션입니다.
 - Supabase 이메일/비밀번호 회원가입 및 로그인
 - 이메일 인증 설정을 사용하는 가입 흐름
 - 비밀번호 재설정 이메일 요청
+- 관리자 회원 목록 조회, 닉네임 수정, 로그인 정지/해제 (서버 전용 service_role secret 필요)
 - 로그인 세션 기반 회원 접근 제어
 - 추천 분석 기록 (SQLite; 배포 환경에서 영속성 보장 안 됨)
 
@@ -20,6 +21,8 @@ Streamlit Community Cloud 공개 데모용 애플리케이션입니다.
 ```toml
 SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co"
 SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
+# Required only for server-side administrator member management
+SUPABASE_SERVICE_ROLE_KEY = "YOUR_SUPABASE_SERVICE_ROLE_SECRET"
 ```
 
 4. Supabase 대시보드 → Authentication → URL Configuration에서 Site URL을 배포된 Streamlit 앱 주소로 설정합니다.
@@ -27,8 +30,9 @@ SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
 6. Supabase Authentication의 이메일 템플릿과 SMTP 설정을 운영 환경에 맞게 구성합니다.
 
 키 주의사항:
-- Streamlit Secrets에는 Supabase publishable/anon key만 넣습니다.
-- Supabase service_role key는 브라우저나 Streamlit 앱의 공개 설정에 절대 넣지 마세요.
+- 일반 로그인에는 Supabase publishable/anon key를 사용합니다.
+- 관리자 회원 관리 화면을 활성화하려면 service_role secret을 Streamlit Cloud의 서버 전용 Secrets에 SUPABASE_SERVICE_ROLE_KEY로 추가합니다.
+- service_role secret은 GitHub 코드, 브라우저, 채팅, 공개 문서에 절대 커밋하거나 노출하지 마세요. 이 키는 관리자 서버 코드에서만 사용합니다.
 - 비밀번호는 애플리케이션 DB에 저장하지 않습니다. Supabase Auth가 인증을 처리합니다.
 
 ## 실데이터 설정 (선택)
