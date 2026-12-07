@@ -6,7 +6,7 @@ from engine.market_data import get_market_snapshot, get_history
 from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
-from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset
+from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin
 
 st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide")
 st.markdown("""
@@ -38,6 +38,8 @@ with st.sidebar:
     elif user:
         st.success("로그인: " + str(user.get("display_name") or user.get("email")))
         st.caption(str(user.get("email", "")))
+        if is_admin(user):
+            st.success("관리자 권한 활성화")
         if st.button("로그아웃", key="auth_logout", use_container_width=True):
             sign_out(auth_client)
             st.rerun()
@@ -99,7 +101,10 @@ elif auth_client is None:
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
-    page=st.radio("메뉴",["오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"])
+    pages=["오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"]
+    if is_admin(user):
+        pages.insert(0, "관리자")
+    page=st.radio("메뉴",pages)
     st.divider()
     demo=st.toggle("데모 데이터 사용",value=not settings["kis_ready"],help="데모 데이터는 실제 시세가 아닌 가상 예시입니다.")
     count=st.select_slider("분석 범위",options=[20,30,50,80,120],value=30)
@@ -139,7 +144,15 @@ if demo:
 else:
     st.caption("데이터 기준: " + str(note) + " · 화면 생성: " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
 
-if page=="오늘의 발견":
+if page=="관리자":
+    if not is_admin(user):
+        st.error("관리자 권한이 필요합니다.")
+        st.stop()
+    st.subheader("PICKSTOCK AI 관리자")
+    st.success("관리자 인증 완료")
+    st.write("관리자 이메일: " + str(user.get("email", "")))
+    st.caption("현재 관리자 권한은 서버 코드의 허용 이메일 목록으로 판별합니다. 사용자 메타데이터를 통한 자가 권한 상승은 허용하지 않습니다.")
+elif page=="오늘의 발견":
     a,b,c,d=st.columns(4)
     a.metric("분석 종목",str(len(ranked))+"개")
     b.metric("관심 후보",str(len(top))+"개")
