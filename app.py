@@ -232,7 +232,7 @@ elif page=="통합 인텔리전스":
     st.markdown("#### KRX 시장 데이터")
     st.caption(str(note) + " · 화면 분석 시각 " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
     market_view = ranked.head(15)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]].copy()
-    if settings["kis_ready"]:
+    if settings["kis_ready"] and not demo:
         try:
             live = get_live_quotes(market_view["ticker"].tolist())
             if not live.empty:
@@ -247,6 +247,8 @@ elif page=="통합 인텔리전스":
                 st.warning("실시간 시세 응답이 비어 있어 KRX 일별 데이터만 표시합니다.")
         except Exception as exc:
             st.warning("실시간 시세 조회 실패. KRX 일별 데이터로 대체합니다: " + str(exc)[:180])
+    elif demo:
+        st.warning("데모 모드에서는 실시간 시세를 결합하지 않습니다. 아래 표는 가상 데이터입니다.")
     else:
         st.info("실시간 현재가를 연결하려면 KIS_APP_KEY와 KIS_APP_SECRET을 Streamlit Secrets에 등록하세요. 아래는 KRX 일별 데이터입니다.")
     st.dataframe(
