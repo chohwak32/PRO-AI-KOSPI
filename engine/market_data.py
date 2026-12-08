@@ -20,6 +20,7 @@ if _krx_id:
 if _krx_pw:
     os.environ["KRX_PW"] = str(_krx_pw)
 
+import pykrx
 from pykrx import stock
 
 def get_market_snapshot(asof=None, use_demo=False):
@@ -56,7 +57,13 @@ def get_market_snapshot(asof=None, use_demo=False):
             errors.append(f"{type(exc).__name__}: {str(exc)[:220]}")
             continue
     detail = " | ".join(errors[-2:]) if errors else "응답 데이터가 비어 있습니다."
-    return pd.DataFrame(), "KRX 데이터를 가져오지 못했습니다. 마지막 오류: " + detail
+    version = str(getattr(pykrx, "version", getattr(pykrx, "__version__", "확인 불가")))
+    return pd.DataFrame(), (
+        f"KRX 데이터 조회 실패 (pykrx {version}). 마지막 오류: {detail} "
+        "확인 사항: Streamlit Cloud 재배포가 완료됐는지, KRX_ID/KRX_PW가 정확한지, "
+        "KRX 정보데이터시스템(data.krx.co.kr)에서 로그인 후 데이터마켓플레이스가 열리는지 확인해 주세요. "
+        "클라우드 서버 IP가 KRX에서 차단된 경우에도 같은 KeyError가 발생할 수 있습니다."
+    )
 
 def get_history(ticker, asof=None, use_demo=False):
     if use_demo:
