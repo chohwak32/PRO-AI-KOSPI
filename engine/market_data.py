@@ -87,9 +87,12 @@ def get_history(ticker, asof=None, use_demo=False):
 @st.cache_data(ttl=10, show_spinner=False)
 def get_live_quotes(tickers):
     """Fetch current domestic stock quote snapshots from Korea Investment Open API."""
+    import time
+
     settings = get_settings()
     if not settings["kis_ready"]:
         raise RuntimeError("KIS_APP_KEY 또는 KIS_APP_SECRET이 Streamlit Secrets에서 확인되지 않습니다.")
+
     token = _get_token(settings)
     rows = []
     errors = []
@@ -109,22 +112,30 @@ def get_live_quotes(tickers):
             "fid_input_iscd": code,
         }
         try:
-            response = requests.get(url, headers=headers, params=params, timeout=12)
-            response.raise_for_status()
-            body = response.json()
-            if body.get("rt_cd") != "0":
-                msg_code = str(body.get("msg_cd", ""))
-                msg = str(body.get("msg1", "KIS API가 정상 응답을 반환하지 않았습니다."))
-                if msg_code == "EGW00123":
+            body = {}
+            # Retry once with a freshly issued token for HTTP or KIS token-expiry errors.
+            for attempt in range(2):
+                response = requests.get(url, headers=headers, params=params, timeout=10)
+                if response.status_code == 401 and attempt == 0:
                     _token_cached.clear()
                     token = _get_token(settings)
                     headers["authorization"] = f"Bearer {token}"
-                    response = requests.get(url, headers=headers, params=params, timeout=12)
-                    response.raise_for_status()
-                    body = response.json()
-                if body.get("rt_cd") != "0":
-                    errors.append(f"{code}: {body.get('msg_cd','')} {body.get('msg1','API 오류')}")
                     continue
+                response.raise_for_status()
+                body = response.json()
+                if body.get("rt_cd") == "0":
+                    break
+                if str(body.get("msg_cd", "")) == "EGW00123" and attempt == 0:
+                    _token_cached.clear()
+                    token = _get_token(settings)
+                    headers["authorization"] = f"Bearer {token}"
+                    continue
+                break
+
+            if body.get("rt_cd") != "0":
+                errors.append(f"{code}: {body.get('msg_cd','')} {body.get('msg1','KIS API 오류')}")
+                continue
+
             out = body.get("output") or {}
             price = float(out.get("stck_prpr") or 0)
             if price <= 0:
@@ -143,11 +154,14 @@ def get_live_quotes(tickers):
                 "live_market_date": str(out.get("stck_bsop_date") or ""),
                 "live_source": "한국투자증권 Open API",
             })
+            # Keep sequential calls below the usual per-second request ceiling.
+            time.sleep(0.05)
         except Exception as exc:
             errors.append(f"{code}: {type(exc).__name__}: {str(exc)[:180]}")
+
     result = pd.DataFrame(rows)
     if result.empty and errors:
-        raise RuntimeError("KIS 실시간 시세 조회 실패: " + " | ".join(errors[:3]))
+        raise RuntimeError("KIS 시세 조회 실패: " + " | ".join(errors[:4]))
     if errors and not result.empty:
         result.attrs["errors"] = errors
     return result
