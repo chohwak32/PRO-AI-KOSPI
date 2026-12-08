@@ -129,6 +129,14 @@ with st.sidebar:
             st.rerun()
     elif not settings["kis_ready"]:
         st.warning("KIS 실시간 시세 API 미설정")
+    if settings.get("krx_ready"):
+        st.success("KRX 로그인 정보 설정 확인")
+    else:
+        st.warning("KRX_ID / KRX_PW 미설정: 실제 종목 분석 데이터를 불러오려면 KRX 회원 로그인 정보가 필요합니다.")
+        with st.expander("KRX 데이터 연결 설정 방법"):
+            st.markdown("1. [KRX 정보데이터시스템](https://data.krx.co.kr)에 회원가입합니다.\n2. Streamlit Cloud → 앱 → Settings → Secrets에 아래 두 항목을 추가합니다.\n3. 저장 후 앱을 재부팅합니다.")
+            st.code('KRX_ID = "KRX_로그인_ID"\nKRX_PW = "KRX_로그인_비밀번호"', language="toml")
+            st.caption("KRX 비밀번호는 GitHub 코드나 채팅에 입력하지 말고 Streamlit Secrets에만 저장하세요.")
     if st.button("데이터 다시 분석",use_container_width=True):
         st.cache_data.clear()
         st.rerun()
@@ -155,7 +163,7 @@ with st.spinner("시장 데이터를 수집하고 분석하고 있습니다...")
     ranked,note=load_ranked(asof,count,demo)
 if ranked.empty:
     st.error("분석 데이터를 불러오지 못했습니다. 데모 데이터를 켜거나 데이터 연결을 확인해 주세요.")
-    st.caption(note)
+    st.error(note)
     st.stop()
 
 save_recommendations(ranked.head(10))
