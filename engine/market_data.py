@@ -1,15 +1,34 @@
 from datetime import datetime, timedelta
 import hashlib
+import os
 import numpy as np
 import pandas as pd
 import requests
 import streamlit as st
-from pykrx import stock
 from .config import get_settings
+
+# pykrx reads KRX credentials during module import, so expose Streamlit Secrets
+# to the process environment before importing pykrx.
+try:
+    _krx_id = st.secrets.get("KRX_ID", os.getenv("KRX_ID", ""))
+    _krx_pw = st.secrets.get("KRX_PW", os.getenv("KRX_PW", ""))
+except Exception:
+    _krx_id = os.getenv("KRX_ID", "")
+    _krx_pw = os.getenv("KRX_PW", "")
+if _krx_id:
+    os.environ["KRX_ID"] = str(_krx_id)
+if _krx_pw:
+    os.environ["KRX_PW"] = str(_krx_pw)
+
+from pykrx import stock
 
 def get_market_snapshot(asof=None, use_demo=False):
     if use_demo:
         return _demo_snapshot(), "데모 데이터(가상 종목·가격)"
+    settings = get_settings()
+    if not settings.get("krx_ready"):
+        return pd.DataFrame(), "KRX 로그인 정보가 없습니다. Streamlit Cloud Secrets에 KRX_ID와 KRX_PW를 등록해 주세요. (data.krx.co.kr 회원 계정)"
+    errors = []
     date = asof or datetime.now().strftime("%Y%m%d")
     for offset in range(0, 8):
         d = (datetime.strptime(date, "%Y%m%d") - timedelta(days=offset)).strftime("%Y%m%d")
@@ -33,9 +52,11 @@ def get_market_snapshot(asof=None, use_demo=False):
                 out["ticker"] = out["ticker"].astype(str).str.zfill(6)
                 out = out[out["close"] > 0].sort_values("trading_value", ascending=False).reset_index(drop=True)
                 return out, f"KRX 일별 데이터 기준일 {d}"
-        except Exception:
+        except Exception as exc:
+            errors.append(f"{type(exc).__name__}: {str(exc)[:220]}")
             continue
-    return pd.DataFrame(), "KRX 데이터를 가져오지 못했습니다."
+    detail = " | ".join(errors[-2:]) if errors else "응답 데이터가 비어 있습니다."
+    return pd.DataFrame(), "KRX 데이터를 가져오지 못했습니다. 마지막 오류: " + detail
 
 def get_history(ticker, asof=None, use_demo=False):
     if use_demo:
