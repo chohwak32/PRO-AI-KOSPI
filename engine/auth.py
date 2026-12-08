@@ -90,6 +90,11 @@ def update_member_profile(admin_client, user_id, display_name):
     return response.user
 
 
+def delete_member(admin_client, user_id):
+    """Permanently delete a Supabase Auth user. Caller must enforce admin safeguards."""
+    return admin_client.auth.admin.delete_user(user_id)
+
+
 def set_member_ban(admin_client, user_id, banned):
     duration = "876000h" if banned else "none"
     response = admin_client.auth.admin.update_user_by_id(
@@ -103,5 +108,5 @@ __all__ = [
     "get_supabase_client", "current_user", "sign_up", "sign_in",
     "sign_out", "send_password_reset", "is_admin",
     "get_supabase_admin_client", "list_members",
-    "update_member_profile", "set_member_ban",
+    "update_member_profile", "set_member_ban", "delete_member",
 ]
