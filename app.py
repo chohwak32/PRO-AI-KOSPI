@@ -37,7 +37,13 @@ def mts_style(frame, change_col, price_cols=()):
             change = 0
         color = "#ff5252" if change > 0 else ("#4f9bff" if change < 0 else "#c5ccd6")
         return [f"color: {color}; font-weight: 700;" if col in price_cols or col == change_col else "" for col in row.index]
-    return frame.style.apply(paint_row, axis=1)
+    styled = frame.style.apply(paint_row, axis=1)
+    # Display stock price columns as whole won amounts (no decimal places).
+    price_labels = {"현재가", "전일 대비", "KRX 종가", "종가", "시가", "고가", "저가", "live_price", "live_change", "close", "open", "high", "low"}
+    formats = {col: "{:,.0f}" for col in frame.columns if col in price_labels}
+    if formats:
+        styled = styled.format(formats, na_rep="-")
+    return styled
 
 
 # Supabase email/password authentication
