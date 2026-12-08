@@ -347,9 +347,12 @@ elif page=="오늘의 발견":
     c.metric("TOP 10 평균 점수",f"{top.score.mean():.1f}점")
     d.metric("상승 종목 비중",f"{ranked.change_pct.gt(0).mean()*100:.0f}%")
     st.subheader("오늘의 AI 발견 TOP 10")
-    display=top[["rank","name","ticker","market","score","signal","change_pct","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","reason":"분석 근거"})
-    display=display.rename(columns={"등락률(%)":"등락률(%)"})
-    st.dataframe(mts_style(display,"등락률(%)",[]),use_container_width=True,hide_index=True)
+    if "live_price" in top.columns and top["live_price"].notna().any():
+        display=top[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","live_price":"현재가","live_change_pct":"등락률(%)","score":"AI 점수","signal":"신호","reason":"분석 근거"})
+        st.dataframe(mts_style(display,"등락률(%)",["현재가"]),use_container_width=True,hide_index=True)
+    else:
+        display=top[["rank","name","ticker","market","score","signal","change_pct","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","reason":"분석 근거"})
+        st.dataframe(mts_style(display,"등락률(%)",[]),use_container_width=True,hide_index=True)
     st.subheader("관심 점수 분포")
     st.bar_chart(top.set_index("name")["score"])
     first=top.iloc[0]
@@ -376,7 +379,10 @@ elif page=="종목 딥다이브":
     hist["ma20"]=hist.close.rolling(20).mean()
     x,y,z=st.columns(3)
     x.metric("AI 스크리닝 점수",f'{r["score"]:.1f}/100',r["signal"])
-    y.metric("기준 가격",f'{r["close"]:,.0f}원',f'{r["change_pct"]:+.2f}%')
+    current_price = r.get("live_price") if pd.notna(r.get("live_price", float("nan"))) else r["close"]
+    current_change = r.get("live_change_pct") if pd.notna(r.get("live_change_pct", float("nan"))) else r["change_pct"]
+    price_color = "#ff5252" if float(current_change) > 0 else ("#4f9bff" if float(current_change) < 0 else "#c5ccd6")
+    y.markdown(f'<div style="padding:12px 4px"><div style="font-size:13px;color:#aab8cc">현재가 · {"한국투자증권" if pd.notna(r.get("live_price", float("nan"))) else "KRX 종가"}</div><div style="font-size:25px;font-weight:800;color:{price_color}">{float(current_price):,.0f}원</div><div style="font-weight:700;color:{price_color}">{float(current_change):+.2f}%</div></div>',unsafe_allow_html=True)
     z.metric("거래량 배수",f'{r["volume_ratio"]:.2f}x')
     st.line_chart(hist.set_index("date")[["close","ma5","ma20"]].tail(90))
     parts=pd.DataFrame({"분석 항목":["거래량","추세","RSI","MACD","거래대금"],"점수":[r["volume_score"],r["trend_score"],r["rsi_score"],r["macd_score"],r["value_score"]]})
