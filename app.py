@@ -7,7 +7,7 @@ from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
 from engine.research_sources import load_public_research
-from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban
+from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban, delete_member
 
 st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide")
 st.markdown("""
@@ -27,6 +27,18 @@ html,body,[class*="css"]{font-family:'DM Sans','Noto Sans KR',sans-serif}
 
 settings=get_settings()
 init_db()
+
+def mts_style(frame, change_col, price_cols=()):
+    """Korean MTS convention: rise red, fall blue, unchanged neutral."""
+    def paint_row(row):
+        try:
+            change = float(row.get(change_col, 0) or 0)
+        except (TypeError, ValueError):
+            change = 0
+        color = "#ff5252" if change > 0 else ("#4f9bff" if change < 0 else "#c5ccd6")
+        return [f"color: {color}; font-weight: 700;" if col in price_cols or col == change_col else "" for col in row.index]
+    return frame.style.apply(paint_row, axis=1)
+
 
 # Supabase email/password authentication
 auth_client = get_supabase_client()
@@ -140,6 +152,18 @@ if ranked.empty:
 
 save_recommendations(ranked.head(10))
 top=ranked.head(10).copy()
+
+live_quotes = pd.DataFrame()
+live_quote_error = ""
+if settings["kis_ready"] and not demo:
+    try:
+        # Quote snapshots are fetched for the visible analysis universe and cached for 10 seconds.
+        live_quotes = get_live_quotes(tuple(ranked.head(count)["ticker"].astype(str).tolist()))
+        if not live_quotes.empty:
+            ranked = ranked.merge(live_quotes, on="ticker", how="left")
+            top = ranked.head(10).copy()
+    except Exception as exc:
+        live_quote_error = str(exc)
 if demo:
     st.warning("데모 모드: 표시되는 종목 가격 및 분석 데이터는 가상 데이터입니다. 실제 시장 데이터나 투자 추천이 아닙니다.")
 else:
@@ -218,6 +242,23 @@ if page=="관리자":
                                 st.rerun()
                             except Exception:
                                 st.error("회원 정지에 실패했습니다.")
+
+                st.markdown("#### 회원 영구 삭제")
+                if chosen_email.strip().lower() == "bluse323@gmail.com" or chosen_email.strip().lower() == str(user.get("email", "")).strip().lower():
+                    st.info("관리자 계정 및 현재 로그인한 계정은 삭제할 수 없습니다.")
+                else:
+                    st.warning("영구 삭제하면 Supabase Auth 회원 계정이 삭제되며 되돌릴 수 없습니다. 관련 사용자 데이터가 별도 테이블에 있다면 별도 정리 정책이 필요합니다.")
+                    confirm_delete = st.checkbox(
+                        f"{chosen_email} 회원 계정을 영구 삭제하는 것에 동의합니다.",
+                        key="confirm_delete_" + str(chosen_id)
+                    )
+                    if st.button("회원 계정 영구 삭제", key="admin_delete_member", type="primary", disabled=not confirm_delete):
+                        try:
+                            delete_member(admin_client, chosen_id)
+                            st.success("회원 계정을 영구 삭제했습니다.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error("회원 삭제 실패: " + str(exc)[:240])
             else:
                 st.info("아직 가입한 회원이 없습니다.")
         except Exception:
@@ -232,30 +273,44 @@ elif page=="통합 인텔리전스":
     st.markdown("#### KRX 시장 데이터")
     st.caption(str(note) + " · 화면 분석 시각 " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
     market_view = ranked.head(15)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]].copy()
-    if settings["kis_ready"] and not demo:
-        try:
-            live = get_live_quotes(market_view["ticker"].tolist())
-            if not live.empty:
-                market_view = market_view.merge(live, on="ticker", how="left")
-                st.success("한국투자증권 실시간 현재가 연결")
-                st.dataframe(
-                    market_view[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]]
-                    .rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","live_price":"실시간 현재가","live_change_pct":"실시간 등락률(%)","score":"AI 점수","signal":"신호","reason":"기술적 분석 근거"}),
-                    use_container_width=True, hide_index=True
-                )
-            else:
-                st.warning("실시간 시세 응답이 비어 있어 KRX 일별 데이터만 표시합니다.")
-        except Exception as exc:
-            st.warning("실시간 시세 조회 실패. KRX 일별 데이터로 대체합니다: " + str(exc)[:180])
-    elif demo:
-        st.warning("데모 모드에서는 실시간 시세를 결합하지 않습니다. 아래 표는 가상 데이터입니다.")
+    if not demo and not live_quotes.empty:
+        market_view = market_view.merge(
+            live_quotes[["ticker","live_price","live_change","live_change_pct","live_volume","live_trade_time"]],
+            on="ticker", how="left"
+        )
+        st.success("한국투자증권 현재가 조회 성공 · REST 시세 스냅샷")
+        if live_quotes.attrs.get("errors"):
+            st.warning("일부 종목 조회 실패: " + " | ".join(live_quotes.attrs["errors"][:3]))
+        display = market_view.rename(columns={
+            "rank":"순위","name":"종목","ticker":"종목코드","market":"시장",
+            "live_price":"현재가","live_change":"전일 대비","live_change_pct":"등락률(%)",
+            "live_volume":"당일 거래량","live_trade_time":"체결시각",
+            "close":"KRX 종가","change_pct":"KRX 등락률(%)",
+            "score":"AI 점수","signal":"신호","reason":"기술적 분석 근거"
+        })
+        st.dataframe(
+            mts_style(display[["순위","종목","종목코드","시장","현재가","전일 대비","등락률(%)","당일 거래량","체결시각","KRX 종가","AI 점수","신호","기술적 분석 근거"]],
+                      "등락률(%)", ["현재가","전일 대비"]),
+            use_container_width=True, hide_index=True
+        )
     else:
-        st.info("실시간 현재가를 연결하려면 KIS_APP_KEY와 KIS_APP_SECRET을 Streamlit Secrets에 등록하세요. 아래는 KRX 일별 데이터입니다.")
-    st.dataframe(
-        market_view[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]]
-        .rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","close":"KRX 종가","change_pct":"KRX 등락률(%)","volume":"거래량","score":"AI 점수","signal":"신호","reason":"기술적 분석 근거"}),
-        use_container_width=True, hide_index=True
-    )
+        if demo:
+            st.warning("데모 모드에서는 실제 시세를 표시하지 않습니다. 현재 데이터는 가상 데이터입니다.")
+        elif live_quote_error:
+            st.error("실시간 현재가 조회 실패: " + live_quote_error)
+            st.info("KIS_APP_KEY / KIS_APP_SECRET, 실전·모의 URL, API 사용 신청 및 호출 권한을 확인해 주세요.")
+        else:
+            st.info("현재가 조회 결과가 없습니다. KIS API 설정과 장 운영 상태를 확인해 주세요.")
+        display = market_view.rename(columns={
+            "rank":"순위","name":"종목","ticker":"종목코드","market":"시장",
+            "close":"KRX 종가","change_pct":"등락률(%)","volume":"거래량",
+            "score":"AI 점수","signal":"신호","reason":"기술적 분석 근거"
+        })
+        st.dataframe(
+            mts_style(display, "등락률(%)", ["KRX 종가"]),
+            use_container_width=True, hide_index=True
+        )
+    st.caption("한국투자증권 REST 조회는 호출 시점의 현재가 스냅샷입니다. MTS 실시간 체결 스트리밍과 동일한 초단위 보장은 웹소켓 연결이 필요합니다.")
     st.markdown("#### 공개 콘텐츠 모니터링")
     with st.spinner("공개 콘텐츠 피드를 확인하고 있습니다..."):
         items, source_status, collected_at = load_public_research()
@@ -286,7 +341,8 @@ elif page=="오늘의 발견":
     d.metric("상승 종목 비중",f"{ranked.change_pct.gt(0).mean()*100:.0f}%")
     st.subheader("오늘의 AI 발견 TOP 10")
     display=top[["rank","name","ticker","market","score","signal","change_pct","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","reason":"분석 근거"})
-    st.dataframe(display,use_container_width=True,hide_index=True)
+    display=display.rename(columns={"등락률(%)":"등락률(%)"})
+    st.dataframe(mts_style(display,"등락률(%)",[]),use_container_width=True,hide_index=True)
     st.subheader("관심 점수 분포")
     st.bar_chart(top.set_index("name")["score"])
     first=top.iloc[0]
@@ -298,7 +354,12 @@ elif page=="AI 종목 랭킹":
     view=ranked.copy()
     if q:view=view[view.name.astype(str).str.contains(q,case=False)|view.ticker.astype(str).str.contains(q)]
     if market!="전체":view=view[view.market==market]
-    st.dataframe(view[["rank","name","ticker","market","score","signal","change_pct","close","volume","reason"]],use_container_width=True,hide_index=True)
+    if "live_price" in view.columns and view["live_price"].notna().any():
+        show = view[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","live_price":"현재가","live_change_pct":"등락률(%)","score":"AI 점수","signal":"신호","reason":"분석 근거"})
+        st.dataframe(mts_style(show,"등락률(%)",["현재가"]),use_container_width=True,hide_index=True)
+    else:
+        show = view[["rank","name","ticker","market","score","signal","change_pct","close","volume","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","close":"KRX 종가","volume":"거래량","reason":"분석 근거"})
+        st.dataframe(mts_style(show,"등락률(%)",["KRX 종가"]),use_container_width=True,hide_index=True)
 elif page=="종목 딥다이브":
     options={str(r["name"])+" ("+str(r["ticker"])+")":r for _,r in ranked.iterrows()}
     selected=st.selectbox("분석 종목",list(options))
