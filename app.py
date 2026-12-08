@@ -121,6 +121,13 @@ with st.sidebar:
     st.divider()
     demo=st.toggle("데모 데이터 사용",value=not settings["kis_ready"],help="데모 데이터는 실제 시세가 아닌 가상 예시입니다.")
     count=st.select_slider("분석 범위",options=[20,30,50,80,120],value=30)
+    if settings["kis_ready"] and not demo:
+        st.success("한국투자증권 API 키 설정 확인")
+        if st.button("실시간 현재가 새로고침", use_container_width=True):
+            get_live_quotes.clear()
+            st.rerun()
+    elif not settings["kis_ready"]:
+        st.warning("KIS 실시간 시세 API 미설정")
     if st.button("데이터 다시 분석",use_container_width=True):
         st.cache_data.clear()
         st.rerun()
