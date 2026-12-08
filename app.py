@@ -190,6 +190,18 @@ if demo:
     st.warning("데모 모드: 표시되는 종목 가격 및 분석 데이터는 가상 데이터입니다. 실제 시장 데이터나 투자 추천이 아닙니다.")
 else:
     st.caption("데이터 기준: " + str(note) + " · 화면 생성: " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
+    if not settings["kis_ready"]:
+        st.warning("실시간 현재가 미연결: Streamlit Cloud Secrets에 KIS_APP_KEY와 KIS_APP_SECRET을 확인해 주세요.")
+    elif live_quotes.empty:
+        st.error("한국투자증권 현재가를 가져오지 못했습니다: " + (live_quote_error or "API 응답에 현재가 데이터가 없습니다."))
+        st.caption("KIS_ENV가 실전/모의투자 키와 일치하는지, API 신청 및 시세 조회 권한을 확인해 주세요.")
+    else:
+        st.success(f"한국투자증권 시세 연결 정상 · {len(live_quotes)}개 종목 조회")
+        if live_quotes.attrs.get("errors"):
+            st.warning("일부 종목 조회 실패: " + " | ".join(live_quotes.attrs["errors"][:3]))
+    now_kst = datetime.now(ZoneInfo("Asia/Seoul"))
+    if now_kst.weekday() >= 5 or now_kst.hour < 9 or now_kst.hour >= 16:
+        st.caption("현재는 정규장 운영 시간이 아닙니다. 표시되는 KIS 가격은 API가 반환하는 마지막 시세이며, 체결 중인 실시간 가격은 아닙니다.")
 
 if page=="관리자":
     if not is_admin(user):
