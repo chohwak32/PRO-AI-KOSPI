@@ -56,21 +56,73 @@ def get_history(ticker, asof=None, use_demo=False):
     except Exception:
         return pd.DataFrame()
 
+@st.cache_data(ttl=10, show_spinner=False)
 def get_live_quotes(tickers):
+    """Fetch current domestic stock quote snapshots from Korea Investment Open API."""
     settings = get_settings()
-    if not settings["kis_ready"]: return pd.DataFrame()
+    if not settings["kis_ready"]:
+        raise RuntimeError("KIS_APP_KEY 또는 KIS_APP_SECRET이 Streamlit Secrets에서 확인되지 않습니다.")
     token = _get_token(settings)
     rows = []
+    errors = []
     for ticker in tickers:
+        code = str(ticker).strip().zfill(6)
         url = settings["kis_base_url"] + "/uapi/domestic-stock/v1/quotations/inquire-price"
-        headers = {"authorization":f"Bearer {token}","appkey":settings["kis_app_key"],"appsecret":settings["kis_app_secret"],"tr_id":"FHKST01010100"}
-        response = requests.get(url,headers=headers,params={"fid_cond_mrkt_div_code":"J","fid_input_iscd":str(ticker)},timeout=10)
-        response.raise_for_status()
-        body = response.json()
-        if body.get("rt_cd") == "0":
-            out = body.get("output",{})
-            rows.append({"ticker":str(ticker),"live_price":float(out.get("stck_prpr",0) or 0),"live_change_pct":float(out.get("prdy_ctrt",0) or 0)})
-    return pd.DataFrame(rows)
+        headers = {
+            "Content-Type": "application/json; charset=utf-8",
+            "authorization": f"Bearer {token}",
+            "appkey": settings["kis_app_key"],
+            "appsecret": settings["kis_app_secret"],
+            "tr_id": "FHKST01010100",
+            "custtype": "P",
+        }
+        params = {
+            "fid_cond_mrkt_div_code": "J",
+            "fid_input_iscd": code,
+        }
+        try:
+            response = requests.get(url, headers=headers, params=params, timeout=12)
+            response.raise_for_status()
+            body = response.json()
+            if body.get("rt_cd") != "0":
+                msg_code = str(body.get("msg_cd", ""))
+                msg = str(body.get("msg1", "KIS API가 정상 응답을 반환하지 않았습니다."))
+                if msg_code == "EGW00123":
+                    _token_cached.clear()
+                    token = _get_token(settings)
+                    headers["authorization"] = f"Bearer {token}"
+                    response = requests.get(url, headers=headers, params=params, timeout=12)
+                    response.raise_for_status()
+                    body = response.json()
+                if body.get("rt_cd") != "0":
+                    errors.append(f"{code}: {body.get('msg_cd','')} {body.get('msg1','API 오류')}")
+                    continue
+            out = body.get("output") or {}
+            price = float(out.get("stck_prpr") or 0)
+            if price <= 0:
+                errors.append(f"{code}: 현재가 필드가 비어 있습니다.")
+                continue
+            rows.append({
+                "ticker": code,
+                "live_price": price,
+                "live_change": float(out.get("prdy_vrss") or 0),
+                "live_change_pct": float(out.get("prdy_ctrt") or 0),
+                "live_open": float(out.get("stck_oprc") or 0),
+                "live_high": float(out.get("stck_hgpr") or 0),
+                "live_low": float(out.get("stck_lwpr") or 0),
+                "live_volume": int(float(out.get("acml_vol") or 0)),
+                "live_trade_time": str(out.get("stck_cntg_hour") or ""),
+                "live_market_date": str(out.get("stck_bsop_date") or ""),
+                "live_source": "한국투자증권 Open API",
+            })
+        except Exception as exc:
+            errors.append(f"{code}: {type(exc).__name__}: {str(exc)[:180]}")
+    result = pd.DataFrame(rows)
+    if result.empty and errors:
+        raise RuntimeError("KIS 실시간 시세 조회 실패: " + " | ".join(errors[:3]))
+    if errors and not result.empty:
+        result.attrs["errors"] = errors
+    return result
 
 def _get_token(settings):
     return _token_cached(settings["kis_base_url"],settings["kis_app_key"],settings["kis_app_secret"])
