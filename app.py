@@ -123,6 +123,7 @@ with st.sidebar:
     count=st.select_slider("분석 범위",options=[20,30,50,80,120],value=30)
     if settings["kis_ready"] and not demo:
         st.success("한국투자증권 API 키 설정 확인")
+        st.caption("API 환경: " + ("모의투자" if settings.get("kis_env") in {"demo","paper","virtual","모의"} else "실전투자"))
         if st.button("실시간 현재가 새로고침", use_container_width=True):
             get_live_quotes.clear()
             st.rerun()
