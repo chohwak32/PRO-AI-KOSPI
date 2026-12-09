@@ -7,6 +7,7 @@ from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
 from engine.research_sources import load_public_research
+from engine.board import CATEGORIES, list_posts, get_post, create_post, list_comments, create_comment, delete_post, delete_comment
 from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban, delete_member
 
 st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide")
@@ -120,7 +121,7 @@ elif auth_client is None:
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
-    pages=["오늘의 발견","오늘의 추천주 TOP 3","통합 인텔리전스","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"]
+    pages=["오늘의 발견","오늘의 추천주 TOP 3","커뮤니티 게시판","통합 인텔리전스","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"]
     if is_admin(user):
         pages.insert(0, "관리자")
     page=st.radio("메뉴",pages)
@@ -425,6 +426,117 @@ elif page=="오늘의 추천주 TOP 3":
         st.write("- 에디 미국주식 채널: 통합 인텔리전스의 공개 YouTube RSS 제목·요약 참고")
         st.write("- KOSPI LAB 및 야간선물: 공식 API·허가된 데이터 연동이 확인되지 않아 현재 점수에 직접 반영하지 않음")
         st.warning("이 TOP 3는 기술적 지표 기반 관심 후보이며 매수 권유가 아닙니다. KIS 현재가가 연결되지 않으면 기준 종가를 표시합니다. 손절가·목표가를 임의로 산출하지 않습니다.")
+elif page=="커뮤니티 게시판":
+    st.subheader("PICKSTOCK AI 커뮤니티")
+    st.caption("비회원은 게시글과 댓글을 읽을 수 있으며, 로그인 회원은 게시글과 댓글을 작성할 수 있습니다.")
+    if auth_client is None:
+        st.warning("게시판을 사용하려면 Supabase 연결이 필요합니다. Streamlit Cloud Secrets에 SUPABASE_URL과 SUPABASE_ANON_KEY를 등록해 주세요.")
+        st.stop()
+
+    board_client = auth_client
+    is_member = bool(user and user.get("id"))
+    is_board_admin = is_admin(user)
+    category_options = ["전체"] + CATEGORIES
+    filter_col, search_col = st.columns([1, 2])
+    with filter_col:
+        board_filter = st.selectbox("게시판 분류", category_options, key="board_filter")
+    with search_col:
+        board_keyword = st.text_input("제목 검색", placeholder="검색할 제목을 입력하세요", key="board_keyword")
+
+    if is_member:
+        with st.expander("✍️ 새 게시글 작성", expanded=False):
+            allowed_categories = CATEGORIES if is_board_admin else [x for x in CATEGORIES if x != "공지사항"]
+            with st.form("board_create_post_form", clear_on_submit=True):
+                new_category = st.selectbox("게시판", allowed_categories)
+                new_title = st.text_input("제목", max_chars=120)
+                stock_col1, stock_col2 = st.columns(2)
+                with stock_col1:
+                    new_stock_name = st.text_input("종목명 (선택)", max_chars=60)
+                with stock_col2:
+                    new_ticker = st.text_input("종목코드 (선택)", max_chars=12, placeholder="예: 005930")
+                new_content = st.text_area("내용", height=180, max_chars=10000)
+                submit_post = st.form_submit_button("게시글 등록", use_container_width=True)
+            if submit_post:
+                try:
+                    create_post(board_client, user, new_category, new_title, new_content, new_ticker, new_stock_name)
+                    st.success("게시글을 등록했습니다.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error("게시글 등록 실패: " + str(exc)[:240])
+    else:
+        st.info("게시글 작성과 댓글 참여는 로그인 회원에게 제공됩니다. 왼쪽 회원 서비스에서 로그인하거나 가입해 주세요.")
+
+    try:
+        posts = list_posts(board_client, board_filter, board_keyword, limit=100)
+    except Exception as exc:
+        st.error("게시글을 불러오지 못했습니다. Supabase 게시판 테이블 설정을 확인해 주세요.")
+        st.code(str(exc)[:500])
+        st.stop()
+
+    st.markdown(f"#### 게시글 목록 · {len(posts)}건")
+    if not posts:
+        st.info("등록된 게시글이 없습니다. 첫 번째 의견을 남겨보세요.")
+    else:
+        post_labels = {}
+        for post in posts:
+            created = str(post.get("created_at") or "")[:16].replace("T", " ")
+            stock_tag = (" · " + str(post.get("stock_name") or post.get("ticker"))) if (post.get("stock_name") or post.get("ticker")) else ""
+            label = f"[{post.get('category','')}] {post.get('title','')}  ·  {post.get('author_name','회원')}  ·  {created}{stock_tag}"
+            post_labels[label] = post
+        selected_label = st.selectbox("게시글 선택", list(post_labels.keys()), key="board_selected_post")
+        selected_post = post_labels[selected_label]
+        try:
+            detail = get_post(board_client, selected_post["id"])
+            if detail:
+                st.divider()
+                st.markdown("### " + str(detail.get("title", "")))
+                meta = f"{detail.get('category','')} · {detail.get('author_name','회원')} · {str(detail.get('created_at',''))[:16].replace('T',' ')}"
+                if detail.get("stock_name") or detail.get("ticker"):
+                    meta += " · 종목 " + str(detail.get("stock_name") or "") + " " + str(detail.get("ticker") or "")
+                st.caption(meta)
+                st.markdown(str(detail.get("content", "")))
+                if is_board_admin:
+                    admin_board_client = get_supabase_admin_client()
+                    if st.button("관리자: 게시글 삭제", key=f"board_delete_post_{detail['id']}", type="secondary"):
+                        try:
+                            delete_post(admin_board_client, detail["id"])
+                            st.success("게시글을 삭제했습니다.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error("게시글 삭제 실패: " + str(exc)[:200])
+
+                st.markdown("#### 댓글")
+                comments = list_comments(board_client, detail["id"])
+                if not comments:
+                    st.caption("아직 댓글이 없습니다.")
+                for comment in comments:
+                    comment_col, action_col = st.columns([8, 1])
+                    with comment_col:
+                        st.markdown("**" + str(comment.get("author_name", "회원")) + "** · " + str(comment.get("created_at", ""))[:16].replace("T", " "))
+                        st.write(str(comment.get("content", "")))
+                    with action_col:
+                        if is_board_admin:
+                            if st.button("삭제", key=f"board_delete_comment_{comment['id']}"):
+                                try:
+                                    delete_comment(get_supabase_admin_client(), comment["id"])
+                                    st.rerun()
+                                except Exception as exc:
+                                    st.error("댓글 삭제 실패: " + str(exc)[:160])
+                if is_member:
+                    with st.form(f"board_comment_form_{detail['id']}", clear_on_submit=True):
+                        comment_text = st.text_area("댓글 작성", max_chars=2000, height=90)
+                        submit_comment = st.form_submit_button("댓글 등록")
+                    if submit_comment:
+                        try:
+                            create_comment(board_client, user, detail["id"], comment_text)
+                            st.success("댓글을 등록했습니다.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error("댓글 등록 실패: " + str(exc)[:200])
+                else:
+                    st.caption("댓글을 작성하려면 로그인해 주세요.")
+        except Exception as exc:
+            st.error("게시글 상세 정보를 불러오지 못했습니다: " + str(exc)[:220])
 elif page=="오늘의 발견":
     a,b,c,d=st.columns(4)
     a.metric("분석 종목",str(len(ranked))+"개")
