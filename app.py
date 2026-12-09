@@ -204,7 +204,7 @@ if settings["kis_ready"] and not demo and not ranked.empty:
 # Keep the full universe for market-wide calculations, but restrict visible stock rows.
 analysis_universe = ranked.copy()
 if page not in {"오늘의 추천주 TOP 3", "커뮤니티 게시판"}:
-    ranked = ranked.head(3).copy()
+    ranked = ranked[ranked["rank"] >= 4].copy()
 top = ranked.head(3).copy()
 
 if page != "커뮤니티 게시판":
@@ -213,7 +213,7 @@ if page != "커뮤니티 게시판":
     else:
         st.caption("데이터 기준: " + str(note) + " · 화면 생성: " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
     if page != "오늘의 추천주 TOP 3":
-        st.info("종목 노출 제한이 적용되었습니다. 이 화면에는 AI 순위 1~3위만 표시됩니다. 전체 추천 후보는 '오늘의 추천주 TOP 3' 메뉴에서 확인할 수 있습니다.")
+        st.info("종목 노출 기준이 적용되었습니다. 이 화면에는 AI 순위 4위 이하 종목만 표시됩니다. 1~3위 종목은 '오늘의 추천주 TOP 3' 메뉴에서 확인할 수 있습니다.")
         if not settings["kis_ready"]:
             st.warning("실시간 현재가 미연결: Streamlit Cloud Secrets에 KIS_APP_KEY와 KIS_APP_SECRET을 확인해 주세요.")
         elif live_quotes.empty:
@@ -597,7 +597,7 @@ elif page=="오늘의 발견":
     b.metric("관심 후보",str(len(top))+"개")
     c.metric("TOP 3 평균 점수",f"{top.score.mean():.1f}점")
     d.metric("상승 종목 비중",f"{analysis_universe.change_pct.gt(0).mean()*100:.0f}%")
-    st.subheader("오늘의 AI 발견 TOP 3")
+    st.subheader("오늘의 AI 발견 · 4위 이하 종목")
     if "live_price" in top.columns and top["live_price"].notna().any():
         display=top[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","live_price":"현재가","live_change_pct":"등락률(%)","score":"AI 점수","signal":"신호","reason":"분석 근거"})
         st.dataframe(mts_style(display,"등락률(%)",["현재가"]),use_container_width=True,hide_index=True)
@@ -642,7 +642,10 @@ elif page=="종목 딥다이브":
 elif page=="추천 성과":
     perf=load_latest_recommendations(limit=300)
     if perf.empty:st.info("아직 기록된 분석 결과가 없습니다.")
-    else:st.dataframe(perf.head(3),use_container_width=True,hide_index=True)
+    else:
+        if page != "오늘의 추천주 TOP 3" and "rank" in perf.columns:
+            perf = perf[pd.to_numeric(perf["rank"], errors="coerce") >= 4]
+        st.dataframe(perf.head(3),use_container_width=True,hide_index=True)
     st.caption("현재는 추천 시점 기록만 저장합니다. 실제 누적 수익률 및 벤치마크 대비 성과 검증은 구현되어 있지 않습니다.")
 else:
     st.subheader("PICKSTOCK AI 소개")
