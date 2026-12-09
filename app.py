@@ -518,72 +518,71 @@ elif page=="커뮤니티 게시판":
     st.caption("6개 게시판의 최신 글을 분류별로 모두 표시합니다. 게시판을 접거나 펼쳐 글을 확인할 수 있습니다.")
     for category in CATEGORIES:
         category_posts = [p for p in filtered_posts if p.get("category") == category]
-        with st.expander(f"{category}  ·  {len(category_posts)}건", expanded=True):
-            if not category_posts:
-                st.caption("아직 등록된 게시글이 없습니다." if not board_keyword.strip() else "검색 결과가 없습니다.")
-                continue
-            for post in category_posts:
-                post_id = post.get("id")
-                created = str(post.get("created_at") or "")[:16].replace("T", " ")
-                stock = str(post.get("stock_name") or "")
-                ticker = str(post.get("ticker") or "")
-                stock_label = f"{stock} ({ticker})" if stock and ticker else (stock or ticker)
-                with st.container(border=True):
-                    head_cols = st.columns([5, 2, 2])
-                    with head_cols[0]:
-                        st.markdown("**" + str(post.get("title", "제목 없음")) + "**")
-                        if stock_label:
-                            st.caption("📈 " + stock_label)
-                    with head_cols[1]:
-                        st.caption("작성자")
-                        st.write(str(post.get("author_name", "회원")))
-                    with head_cols[2]:
-                        st.caption("등록일")
-                        st.write(created)
-                    with st.expander("본문 및 댓글 보기", expanded=False):
-                        st.write(str(post.get("content", "")))
-                        if is_board_admin:
-                            admin_board_client = get_supabase_admin_client()
-                            if st.button("관리자: 게시글 삭제", key=f"board_delete_post_{post_id}", type="secondary"):
-                                try:
-                                    delete_post(admin_board_client, post_id)
-                                    st.success("게시글을 삭제했습니다.")
-                                    st.rerun()
-                                except Exception as exc:
-                                    st.error("게시글 삭제 실패: " + str(exc)[:200])
-                        st.markdown("**댓글**")
+        st.markdown(f"#### {category}  ·  {len(category_posts)}건")
+        if not category_posts:
+            st.caption("아직 등록된 게시글이 없습니다." if not board_keyword.strip() else "검색 결과가 없습니다.")
+            st.divider()
+            continue
+        for post in category_posts:
+            post_id = post.get("id")
+            created = str(post.get("created_at") or "")[:16].replace("T", " ")
+            stock = str(post.get("stock_name") or "")
+            ticker = str(post.get("ticker") or "")
+            stock_label = f"{stock} ({ticker})" if stock and ticker else (stock or ticker)
+            title_label = str(post.get("title", "제목 없음"))
+            with st.expander(title_label + (f"  ·  {stock_label}" if stock_label else "") + f"  ·  {created}", expanded=False):
+                meta_cols = st.columns([3, 2, 2])
+                meta_cols[0].caption("작성자")
+                meta_cols[0].write(str(post.get("author_name", "회원")))
+                meta_cols[1].caption("종목")
+                meta_cols[1].write(stock_label or "-")
+                meta_cols[2].caption("등록일")
+                meta_cols[2].write(created)
+                st.write(str(post.get("content", "")))
+                if is_board_admin:
+                    admin_board_client = get_supabase_admin_client()
+                    if st.button("관리자: 게시글 삭제", key=f"board_delete_post_{post_id}", type="secondary"):
                         try:
-                            comments = list_comments(board_client, post_id)
+                            delete_post(admin_board_client, post_id)
+                            st.success("게시글을 삭제했습니다.")
+                            st.rerun()
                         except Exception as exc:
-                            comments = []
-                            st.warning("댓글을 불러오지 못했습니다: " + str(exc)[:160])
-                        if not comments:
-                            st.caption("아직 댓글이 없습니다.")
-                        for comment in comments:
-                            c1, c2 = st.columns([8, 1])
-                            with c1:
-                                st.markdown("**" + str(comment.get("author_name", "회원")) + "**  ·  " + str(comment.get("created_at", ""))[:16].replace("T", " "))
-                                st.write(str(comment.get("content", "")))
-                            with c2:
-                                if is_board_admin and st.button("삭제", key=f"board_delete_comment_{comment['id']}"):
-                                    try:
-                                        delete_comment(get_supabase_admin_client(), comment["id"])
-                                        st.rerun()
-                                    except Exception as exc:
-                                        st.error("댓글 삭제 실패: " + str(exc)[:160])
-                        if is_member:
-                            with st.form(f"board_comment_form_{post_id}", clear_on_submit=True):
-                                comment_text = st.text_area("댓글 작성", max_chars=2000, height=80, key=f"board_comment_text_{post_id}")
-                                submit_comment = st.form_submit_button("댓글 등록")
-                            if submit_comment:
-                                try:
-                                    create_comment(board_client, user, post_id, comment_text)
-                                    st.success("댓글을 등록했습니다.")
-                                    st.rerun()
-                                except Exception as exc:
-                                    st.error("댓글 등록 실패: " + str(exc)[:200])
-                        else:
-                            st.caption("댓글을 작성하려면 로그인해 주세요.")
+                            st.error("게시글 삭제 실패: " + str(exc)[:200])
+                st.markdown("**댓글**")
+                try:
+                    comments = list_comments(board_client, post_id)
+                except Exception as exc:
+                    comments = []
+                    st.warning("댓글을 불러오지 못했습니다: " + str(exc)[:160])
+                if not comments:
+                    st.caption("아직 댓글이 없습니다.")
+                for comment in comments:
+                    c1, c2 = st.columns([8, 1])
+                    with c1:
+                        st.markdown("**" + str(comment.get("author_name", "회원")) + "**  ·  " + str(comment.get("created_at", ""))[:16].replace("T", " "))
+                        st.write(str(comment.get("content", "")))
+                    with c2:
+                        if is_board_admin and st.button("삭제", key=f"board_delete_comment_{comment['id']}"):
+                            try:
+                                delete_comment(get_supabase_admin_client(), comment["id"])
+                                st.rerun()
+                            except Exception as exc:
+                                st.error("댓글 삭제 실패: " + str(exc)[:160])
+                if is_member:
+                    with st.form(f"board_comment_form_{post_id}", clear_on_submit=True):
+                        comment_text = st.text_area("댓글 작성", max_chars=2000, height=80, key=f"board_comment_text_{post_id}")
+                        submit_comment = st.form_submit_button("댓글 등록")
+                    if submit_comment:
+                        try:
+                            create_comment(board_client, user, post_id, comment_text)
+                            st.success("댓글을 등록했습니다.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error("댓글 등록 실패: " + str(exc)[:200])
+                else:
+                    st.caption("댓글을 작성하려면 로그인해 주세요.")
+        st.divider()
+
 elif page=="오늘의 발견":
     a,b,c,d=st.columns(4)
     a.metric("분석 종목",str(len(ranked))+"개")
