@@ -181,54 +181,100 @@ def get_history(ticker, asof=None, use_demo=False):
 
 @st.cache_data(ttl=10, show_spinner=False)
 def get_live_quotes(tickers):
-    """Fetch current domestic stock quote snapshots from Korea Investment Open API."""
+    """Fetch KIS domestic quote snapshots; retry transient server failures safely."""
     import time
 
     settings = get_settings()
     if not settings["kis_ready"]:
         raise RuntimeError("KIS_APP_KEY 또는 KIS_APP_SECRET이 Streamlit Secrets에서 확인되지 않습니다.")
 
+    # A single string must be treated as one ticker, not iterated character by character.
+    if isinstance(tickers, (str, int, np.integer)):
+        ticker_values = [tickers]
+    else:
+        ticker_values = list(tickers or [])
+
+    normalized = []
+    for value in ticker_values:
+        raw = str(value).strip()
+        if not raw or raw.lower() == "nan":
+            continue
+        # Preserve six-character KRX codes (including letter suffixes); only pad
+        # shorter numeric codes. Never slice a ticker to construct the request.
+        code = raw.upper()
+        if code.isdigit():
+            code = code.zfill(6)
+        if len(code) != 6 or not code.isalnum():
+            continue
+        if code not in normalized:
+            normalized.append(code)
+
+    if not normalized:
+        raise RuntimeError("KIS 시세 조회 대상 종목코드가 없습니다. 종목코드가 6자리인지 확인해 주세요.")
+
     token = _get_token(settings)
     rows = []
     errors = []
-    for ticker in tickers:
-        code = str(ticker).strip().zfill(6)
-        url = settings["kis_base_url"] + "/uapi/domestic-stock/v1/quotations/inquire-price"
+    url = settings["kis_base_url"].rstrip("/") + "/uapi/domestic-stock/v1/quotations/inquire-price"
+
+    for code in normalized:
         headers = {
             "Content-Type": "application/json; charset=utf-8",
+            "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (compatible; PICKSTOCKAI/1.0)",
             "authorization": f"Bearer {token}",
             "appkey": settings["kis_app_key"],
             "appsecret": settings["kis_app_secret"],
             "tr_id": "FHKST01010100",
+            "tr_cont": "",
             "custtype": "P",
         }
         params = {"fid_cond_mrkt_div_code": "J", "fid_input_iscd": code}
         try:
             body = {}
-            for attempt in range(2):
-                response = requests.get(url, headers=headers, params=params, timeout=10)
-                if response.status_code == 401 and attempt == 0:
+            last_error = ""
+            for attempt in range(3):
+                response = requests.get(url, headers=headers, params=params, timeout=15)
+                if response.status_code == 401 and attempt < 2:
                     _token_cached.clear()
                     token = _get_token(settings)
                     headers["authorization"] = f"Bearer {token}"
+                    time.sleep(0.3 * (attempt + 1))
                     continue
+                if response.status_code >= 500:
+                    detail = (response.text or "").strip()[:180]
+                    last_error = f"HTTP {response.status_code}" + (f": {detail}" if detail else "")
+                    if attempt < 2:
+                        time.sleep(0.5 * (2 ** attempt))
+                        continue
+                    raise RuntimeError(last_error)
                 response.raise_for_status()
-                body = response.json()
+                try:
+                    body = response.json()
+                except ValueError:
+                    raise RuntimeError("KIS 응답이 JSON 형식이 아닙니다.")
                 if body.get("rt_cd") == "0":
                     break
-                if str(body.get("msg_cd", "")) == "EGW00123" and attempt == 0:
+                msg_cd = str(body.get("msg_cd", ""))
+                if msg_cd == "EGW00123" and attempt < 2:
                     _token_cached.clear()
                     token = _get_token(settings)
                     headers["authorization"] = f"Bearer {token}"
+                    time.sleep(0.3 * (attempt + 1))
                     continue
+                last_error = f"{msg_cd} {body.get('msg1', 'KIS API 오류')}".strip()
                 break
+
             if body.get("rt_cd") != "0":
-                errors.append(f"{code}: {body.get('msg_cd','')} {body.get('msg1','KIS API 오류')}")
+                errors.append(f"{code}: {last_error or body.get('msg1', 'KIS API 오류')}")
+                time.sleep(0.2)
                 continue
+
             out = body.get("output") or {}
             price = float(out.get("stck_prpr") or 0)
             if price <= 0:
                 errors.append(f"{code}: 현재가 필드가 비어 있습니다.")
+                time.sleep(0.2)
                 continue
             rows.append({
                 "ticker": code, "live_price": price,
@@ -242,17 +288,17 @@ def get_live_quotes(tickers):
                 "live_market_date": str(out.get("stck_bsop_date") or ""),
                 "live_source": "한국투자증권 Open API",
             })
-            time.sleep(0.05)
+            time.sleep(0.2)
         except Exception as exc:
-            errors.append(f"{code}: {type(exc).__name__}: {str(exc)[:180]}")
+            errors.append(f"{code}: {type(exc).__name__}: {str(exc)[:220]}")
+            time.sleep(0.2)
 
     result = pd.DataFrame(rows)
     if result.empty and errors:
-        raise RuntimeError("KIS 시세 조회 실패: " + " | ".join(errors[:4]))
+        raise RuntimeError("KIS 시세 조회 실패(재시도 후): " + " | ".join(errors[:4]))
     if errors and not result.empty:
         result.attrs["errors"] = errors
     return result
-
 
 def _get_token(settings):
     return _token_cached(settings["kis_base_url"],settings["kis_app_key"],settings["kis_app_secret"])
