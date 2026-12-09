@@ -134,7 +134,7 @@ with st.sidebar:
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
-    pages=["오늘의 발견","오늘의 추천주 TOP 10","커뮤니티 게시판","통합 인텔리전스","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"]
+    pages=["오늘의 발견","오늘의 추천주 TOP 3","커뮤니티 게시판","통합 인텔리전스","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"]
     if is_admin(user):
         pages.insert(0, "관리자")
     page=st.radio("메뉴",pages)
@@ -401,8 +401,8 @@ elif page=="통합 인텔리전스":
         st.info("현재 표시할 공개 콘텐츠가 없습니다. 피드 연결 상태와 공개 여부를 확인해 주세요.")
     st.caption("피드 수집 확인 시각(UTC): " + collected_at)
     st.warning("콘텐츠 제목·요약은 투자 의견의 사실성을 보증하지 않습니다. 영상 전체 분석 및 삼프로TV 로그인/유료 자료는 이 공개 피드 기능에 포함되지 않습니다.")
-elif page=="오늘의 추천주 TOP 10":
-    st.subheader("오늘의 추천주 TOP 10 · 1~3위 모자이크")
+elif page=="오늘의 추천주 TOP 3":
+    st.subheader("오늘의 추천주 TOP 3")
     now_kst = datetime.now(ZoneInfo("Asia/Seoul"))
     today_label = now_kst.strftime("%Y년 %m월 %d일")
     st.caption(today_label + " · 분석 화면 생성 시각 " + now_kst.strftime("%H:%M:%S KST"))
@@ -424,7 +424,7 @@ elif page=="오늘의 추천주 TOP 10":
         st.write("당일 KIS 현재가가 연결되면 현재가와 등락률을 함께 표시합니다. KIS 연결 실패 시 기준 종가를 대신 표시합니다.")
         price_label = "현재가 / 기준 종가"
 
-    picks = ranked.head(10).copy()
+    picks = ranked.head(3).copy()
     if picks.empty:
         st.warning("추천 후보를 계산할 수 없습니다. 시장 데이터 연결을 확인해 주세요.")
     else:
@@ -438,40 +438,28 @@ elif page=="오늘의 추천주 TOP 10":
         for idx, (_, item) in enumerate(picks.iterrows()):
             with cards[idx % 3]:
                 rank_no = int(item["rank"])
-                if rank_no <= 3:
-                    st.markdown(
-                        f"<div style='padding:12px;border:1px solid #40516a;border-radius:12px'>"
-                        f"<h3>{rank_no}위 · <span style='filter:blur(6px);opacity:.65'>{item['name']}</span></h3>"
-                        f"<p><span style='filter:blur(6px)'>종목코드 {item['ticker']} · {item['market']}</span></p>"
-                        f"<p>{price_label}: <span style='filter:blur(6px)'>██████</span></p>"
-                        f"<p>AI 점수: <span style='filter:blur(6px)'>████</span></p>"
-                        f"<p>선정 근거: <span style='filter:blur(6px)'>상세 분석 비공개</span></p></div>",
-                        unsafe_allow_html=True,
-                    )
-                    st.caption("1~3위 종목 정보는 모자이크 처리")
-                else:
-                    st.markdown(f"### {rank_no}위. {item['name']}")
-                    st.caption(str(item["ticker"]) + " · " + str(item["market"]))
-                    live_price = item.get("live_price", float("nan"))
-                    has_live = pd.notna(live_price) and float(live_price) > 0
-                    shown_price = float(live_price) if has_live else float(item["close"])
-                    shown_change = item.get("live_change_pct", float("nan")) if has_live else item.get("change_pct", 0)
-                    st.metric(price_label, f"{shown_price:,.0f}원", f"{float(shown_change):+.2f}%")
-                    st.metric("AI 스크리닝 점수", f"{float(item['score']):.1f}점", str(item["signal"]))
-                    st.write("**선정 근거**")
-                    st.write(str(item["reason"]))
-                    st.caption(
-                        f"거래량 {float(item['volume_ratio']):.2f}배 · "
-                        f"RSI {float(item['rsi_value']):.1f} · "
-                        f"거래대금 {float(item['trading_value']) / 100000000:,.1f}억원"
-                    )
+                st.markdown(f"### {rank_no}위. {item['name']}")
+                st.caption(str(item["ticker"]) + " · " + str(item["market"]))
+                live_price = item.get("live_price", float("nan"))
+                has_live = pd.notna(live_price) and float(live_price) > 0
+                shown_price = float(live_price) if has_live else float(item["close"])
+                shown_change = item.get("live_change_pct", float("nan")) if has_live else item.get("change_pct", 0)
+                st.metric(price_label, f"{shown_price:,.0f}원", f"{float(shown_change):+.2f}%")
+                st.metric("AI 스크리닝 점수", f"{float(item['score']):.1f}점", str(item["signal"]))
+                st.write("**선정 근거**")
+                st.write(str(item["reason"]))
+                st.caption(
+                    f"거래량 {float(item['volume_ratio']):.2f}배 · "
+                    f"RSI {float(item['rsi_value']):.1f} · "
+                    f"거래대금 {float(item['trading_value']) / 100000000:,.1f}억원"
+                )
         st.divider()
         st.markdown("#### 추천에 반영된 자료")
         st.write("- 국내 종목·일봉: " + str(note))
         st.write("- 한국투자증권: " + ("현재가 스냅샷 연결" if not live_quotes.empty else "현재가 미연결 또는 데모 모드"))
         st.write("- 에디 미국주식 채널: 통합 인텔리전스의 공개 YouTube RSS 제목·요약 참고")
         st.write("- KOSPI LAB 및 야간선물: 공식 API·허가된 데이터 연동이 확인되지 않아 현재 점수에 직접 반영하지 않음")
-        st.warning("이 TOP 10은 기술적 지표 기반 관심 후보이며 1~3위는 모자이크 처리됩니다. 매수 권유가 아닙니다. KIS 현재가가 연결되지 않으면 기준 종가를 표시합니다. 손절가·목표가를 임의로 산출하지 않습니다.")
+        st.warning("이 TOP 3는 기술적 지표 기반 관심 후보이며 매수 권유가 아닙니다. KIS 현재가가 연결되지 않으면 기준 종가를 표시합니다. 손절가·목표가를 임의로 산출하지 않습니다.")
 elif page=="커뮤니티 게시판":
     st.markdown("""
     <div class="board-hero">
