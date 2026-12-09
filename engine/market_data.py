@@ -16,19 +16,97 @@ except Exception:
     _krx_id = os.getenv("KRX_ID", "")
     _krx_pw = os.getenv("KRX_PW", "")
 if _krx_id:
-    os.environ["KRX_ID"] = str(_krx_id)
+    os.environ["KRX_ID"] = str(_krx_id).strip()
 if _krx_pw:
-    os.environ["KRX_PW"] = str(_krx_pw)
+    os.environ["KRX_PW"] = str(_krx_pw).strip()
 
 import pykrx
 from pykrx import stock
+
+
+def _fdr_snapshot(asof=None):
+    """Fallback universe/quote snapshot using FinanceDataReader's cached KRX listing."""
+    import FinanceDataReader as fdr
+
+    listing = fdr.StockListing("KRX")
+    if listing is None or listing.empty:
+        raise RuntimeError("FinanceDataReader KRX 종목 목록이 비어 있습니다.")
+
+    frame = listing.copy()
+    aliases = {
+        "Code": "ticker", "Symbol": "ticker", "Name": "name",
+        "Market": "market", "Close": "close", "Volume": "volume",
+        "Amount": "trading_value", "Marcap": "market_cap",
+        "ChagesRatio": "change_pct", "ChangesRatio": "change_pct",
+        "ChangeRate": "change_pct", "Change": "change",
+    }
+    frame = frame.rename(columns={k: v for k, v in aliases.items() if k in frame.columns})
+    required = {"ticker", "name", "market", "close", "volume"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise RuntimeError("FinanceDataReader 종목 목록 필수 컬럼 누락: " + ", ".join(sorted(missing)))
+
+    frame["ticker"] = frame["ticker"].astype(str).str.replace(r"\.0$", "", regex=True).str.zfill(6)
+    frame["close"] = pd.to_numeric(frame["close"], errors="coerce")
+    frame["volume"] = pd.to_numeric(frame["volume"], errors="coerce").fillna(0)
+    if "trading_value" not in frame:
+        frame["trading_value"] = frame["close"] * frame["volume"]
+    frame["trading_value"] = pd.to_numeric(frame["trading_value"], errors="coerce").fillna(0)
+    if "change_pct" not in frame:
+        frame["change_pct"] = 0.0
+    frame["change_pct"] = pd.to_numeric(frame["change_pct"], errors="coerce").fillna(0.0)
+    frame["market"] = frame["market"].astype(str).str.upper()
+    frame = frame[frame["market"].isin(["KOSPI", "KOSDAQ"])]
+    frame = frame.dropna(subset=["close"])
+    frame = frame[frame["close"] > 0]
+    frame = frame[["ticker", "name", "market", "close", "change_pct", "volume", "trading_value"]]
+    if frame.empty:
+        raise RuntimeError("FinanceDataReader에서 분석 가능한 KOSPI/KOSDAQ 종목이 없습니다.")
+    frame = frame.sort_values("trading_value", ascending=False).reset_index(drop=True)
+    return frame, "대체 데이터(FinanceDataReader 종목목록 · 네이버 시세)"
+
+
+def _fdr_history(ticker, start, end):
+    import FinanceDataReader as fdr
+
+    frame = fdr.DataReader(str(ticker).zfill(6), start, end)
+    if frame is None or frame.empty:
+        return pd.DataFrame()
+    frame = frame.copy()
+    frame.index.name = "date"
+    frame = frame.reset_index()
+    aliases = {
+        "Date": "date", "Close": "close", "Volume": "volume",
+        "Amount": "trading_value", "Change": "change",
+    }
+    frame = frame.rename(columns={k: v for k, v in aliases.items() if k in frame.columns})
+    if "date" not in frame:
+        frame = frame.rename(columns={frame.columns[0]: "date"})
+    if "close" not in frame or "volume" not in frame:
+        return pd.DataFrame()
+    frame["close"] = pd.to_numeric(frame["close"], errors="coerce")
+    frame["volume"] = pd.to_numeric(frame["volume"], errors="coerce").fillna(0)
+    if "trading_value" not in frame:
+        frame["trading_value"] = frame["close"] * frame["volume"]
+    frame["trading_value"] = pd.to_numeric(frame["trading_value"], errors="coerce").fillna(0)
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    return frame[["date", "close", "volume", "trading_value"]].dropna(subset=["date", "close"]).reset_index(drop=True)
+
 
 def get_market_snapshot(asof=None, use_demo=False):
     if use_demo:
         return _demo_snapshot(), "데모 데이터(가상 종목·가격)"
     settings = get_settings()
     if not settings.get("krx_ready"):
-        return pd.DataFrame(), "KRX 로그인 정보가 없습니다. Streamlit Cloud Secrets에 KRX_ID와 KRX_PW를 등록해 주세요. (data.krx.co.kr 회원 계정)"
+        try:
+            fallback, note = _fdr_snapshot(asof)
+            return fallback, note + " · KRX 로그인 미설정으로 자동 전환"
+        except Exception as exc:
+            return pd.DataFrame(), (
+                "KRX 로그인 정보가 없고 대체 데이터도 조회하지 못했습니다. "
+                f"대체 데이터 오류: {type(exc).__name__}: {str(exc)[:220]}"
+            )
+
     errors = []
     date = asof or datetime.now().strftime("%Y%m%d")
     for offset in range(0, 8):
@@ -46,24 +124,33 @@ def get_market_snapshot(asof=None, use_demo=False):
                 names = {t: stock.get_market_ticker_name(t) for t in tickers}
                 df["name"] = df["ticker"].astype(str).map(names).fillna(df["ticker"].astype(str))
                 for col in ["close","change_pct","volume","trading_value"]:
-                    if col not in df: df[col] = 0
+                    if col not in df:
+                        df[col] = 0
                 chunks.append(df[["ticker","name","market","close","change_pct","volume","trading_value"]])
             if chunks:
                 out = pd.concat(chunks, ignore_index=True)
                 out["ticker"] = out["ticker"].astype(str).str.zfill(6)
                 out = out[out["close"] > 0].sort_values("trading_value", ascending=False).reset_index(drop=True)
-                return out, f"KRX 일별 데이터 기준일 {d}"
+                if not out.empty:
+                    return out, f"KRX 일별 데이터 기준일 {d}"
         except Exception as exc:
             errors.append(f"{type(exc).__name__}: {str(exc)[:220]}")
             continue
-    detail = " | ".join(errors[-2:]) if errors else "응답 데이터가 비어 있습니다."
+
+    # KRX login/session errors should not stop the entire analysis.
+    try:
+        fallback, fallback_note = _fdr_snapshot(asof)
+        detail = " | ".join(errors[-2:]) if errors else "KRX 응답 데이터가 비어 있습니다."
+        return fallback, f"{fallback_note} · KRX 조회 실패 후 자동 전환 ({detail[:180]})"
+    except Exception as exc:
+        errors.append(f"대체 데이터 {type(exc).__name__}: {str(exc)[:180]}")
+    detail = " | ".join(errors[-3:]) if errors else "응답 데이터가 비어 있습니다."
     version = str(getattr(pykrx, "version", getattr(pykrx, "__version__", "확인 불가")))
     return pd.DataFrame(), (
-        f"KRX 데이터 조회 실패 (pykrx {version}). 마지막 오류: {detail} "
-        "확인 사항: Streamlit Cloud 재배포가 완료됐는지, KRX_ID/KRX_PW가 정확한지, "
-        "KRX 정보데이터시스템(data.krx.co.kr)에서 로그인 후 데이터마켓플레이스가 열리는지 확인해 주세요. "
-        "클라우드 서버 IP가 KRX에서 차단된 경우에도 같은 KeyError가 발생할 수 있습니다."
+        f"KRX 및 대체 데이터 조회 실패 (pykrx {version}). 오류: {detail} "
+        "Streamlit Cloud 로그와 외부 데이터 공급원 연결 상태를 확인해 주세요."
     )
+
 
 def get_history(ticker, asof=None, use_demo=False):
     if use_demo:
@@ -79,10 +166,18 @@ def get_history(ticker, asof=None, use_demo=False):
     try:
         df = stock.get_market_ohlcv_by_date(start, end, ticker).reset_index()
         df = df.rename(columns={"날짜":"date","종가":"close","거래량":"volume","거래대금":"trading_value"})
-        if "date" not in df: df = df.rename(columns={df.columns[0]:"date"})
-        return df[["date","close","volume","trading_value"]].copy()
+        if "date" not in df:
+            df = df.rename(columns={df.columns[0]:"date"})
+        result = df[["date","close","volume","trading_value"]].copy()
+        if len(result) >= 25:
+            return result
+    except Exception:
+        pass
+    try:
+        return _fdr_history(ticker, start, end)
     except Exception:
         return pd.DataFrame()
+
 
 @st.cache_data(ttl=10, show_spinner=False)
 def get_live_quotes(tickers):
@@ -107,13 +202,9 @@ def get_live_quotes(tickers):
             "tr_id": "FHKST01010100",
             "custtype": "P",
         }
-        params = {
-            "fid_cond_mrkt_div_code": "J",
-            "fid_input_iscd": code,
-        }
+        params = {"fid_cond_mrkt_div_code": "J", "fid_input_iscd": code}
         try:
             body = {}
-            # Retry once with a freshly issued token for HTTP or KIS token-expiry errors.
             for attempt in range(2):
                 response = requests.get(url, headers=headers, params=params, timeout=10)
                 if response.status_code == 401 and attempt == 0:
@@ -131,19 +222,16 @@ def get_live_quotes(tickers):
                     headers["authorization"] = f"Bearer {token}"
                     continue
                 break
-
             if body.get("rt_cd") != "0":
                 errors.append(f"{code}: {body.get('msg_cd','')} {body.get('msg1','KIS API 오류')}")
                 continue
-
             out = body.get("output") or {}
             price = float(out.get("stck_prpr") or 0)
             if price <= 0:
                 errors.append(f"{code}: 현재가 필드가 비어 있습니다.")
                 continue
             rows.append({
-                "ticker": code,
-                "live_price": price,
+                "ticker": code, "live_price": price,
                 "live_change": float(out.get("prdy_vrss") or 0),
                 "live_change_pct": float(out.get("prdy_ctrt") or 0),
                 "live_open": float(out.get("stck_oprc") or 0),
@@ -154,7 +242,6 @@ def get_live_quotes(tickers):
                 "live_market_date": str(out.get("stck_bsop_date") or ""),
                 "live_source": "한국투자증권 Open API",
             })
-            # Keep sequential calls below the usual per-second request ceiling.
             time.sleep(0.05)
         except Exception as exc:
             errors.append(f"{code}: {type(exc).__name__}: {str(exc)[:180]}")
@@ -166,14 +253,17 @@ def get_live_quotes(tickers):
         result.attrs["errors"] = errors
     return result
 
+
 def _get_token(settings):
     return _token_cached(settings["kis_base_url"],settings["kis_app_key"],settings["kis_app_secret"])
+
 
 @st.cache_data(ttl=72000, show_spinner=False)
 def _token_cached(base, appkey, appsecret):
     response = requests.post(base+"/oauth2/tokenP",json={"grant_type":"client_credentials","appkey":appkey,"appsecret":appsecret},timeout=15)
     response.raise_for_status()
     return response.json()["access_token"]
+
 
 def _demo_snapshot():
     names=["삼성전자","SK하이닉스","현대차","LG에너지솔루션","삼성바이오로직스","한미반도체","에코프로비엠","리가켐바이오","알테오젠","HLB","셀트리온","기아","NAVER","카카오","두산에너빌리티","레인보우로보틱스","HD현대일렉트릭","삼성중공업","에스엠","JYP Ent."]
