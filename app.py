@@ -201,11 +201,19 @@ if settings["kis_ready"] and not demo and not ranked.empty:
             top = ranked.head(10).copy()
     except Exception as exc:
         live_quote_error = str(exc)
+# Keep the full universe for market-wide calculations, but restrict visible stock rows.
+analysis_universe = ranked.copy()
+if page not in {"오늘의 추천주 TOP 3", "커뮤니티 게시판"}:
+    ranked = ranked.head(3).copy()
+top = ranked.head(3).copy()
+
 if page != "커뮤니티 게시판":
     if demo:
         st.warning("데모 모드: 표시되는 종목 가격 및 분석 데이터는 가상 데이터입니다. 실제 시장 데이터나 투자 추천이 아닙니다.")
     else:
         st.caption("데이터 기준: " + str(note) + " · 화면 생성: " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
+    if page != "오늘의 추천주 TOP 3":
+        st.info("종목 노출 제한이 적용되었습니다. 이 화면에는 AI 순위 1~3위만 표시됩니다. 전체 추천 후보는 '오늘의 추천주 TOP 3' 메뉴에서 확인할 수 있습니다.")
         if not settings["kis_ready"]:
             st.warning("실시간 현재가 미연결: Streamlit Cloud Secrets에 KIS_APP_KEY와 KIS_APP_SECRET을 확인해 주세요.")
         elif live_quotes.empty:
@@ -317,12 +325,12 @@ elif page=="통합 인텔리전스":
     st.subheader("KRX × 삼프로TV × 미국주식 통합 인텔리전스")
     st.caption("시장 수치는 KRX 일별 데이터 기반이며, 콘텐츠 피드는 공개적으로 접근 가능한 자료만 표시합니다.")
     left, middle, right = st.columns(3)
-    left.metric("분석 대상", f"{len(ranked):,}개 종목")
-    middle.metric("상승 종목 비중", f"{ranked.change_pct.gt(0).mean()*100:.1f}%")
-    right.metric("평균 등락률", f"{ranked.change_pct.mean():+.2f}%")
+    left.metric("분석 대상", f"{len(analysis_universe):,}개 종목")
+    middle.metric("상승 종목 비중", f"{analysis_universe.change_pct.gt(0).mean()*100:.1f}%")
+    right.metric("평균 등락률", f"{analysis_universe.change_pct.mean():+.1f}%")
     st.markdown("#### KRX 시장 데이터")
     st.caption(str(note) + " · 화면 분석 시각 " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
-    market_view = ranked.head(15)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]].copy()
+    market_view = ranked.head(3)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]].copy()
     if not demo and not live_quotes.empty:
         market_view = market_view.merge(
             live_quotes[["ticker","live_price","live_change","live_change_pct","live_volume","live_trade_time"]],
@@ -585,11 +593,11 @@ elif page=="커뮤니티 게시판":
 
 elif page=="오늘의 발견":
     a,b,c,d=st.columns(4)
-    a.metric("분석 종목",str(len(ranked))+"개")
+    a.metric("분석 종목",str(len(analysis_universe))+"개")
     b.metric("관심 후보",str(len(top))+"개")
-    c.metric("TOP 10 평균 점수",f"{top.score.mean():.1f}점")
-    d.metric("상승 종목 비중",f"{ranked.change_pct.gt(0).mean()*100:.0f}%")
-    st.subheader("오늘의 AI 발견 TOP 10")
+    c.metric("TOP 3 평균 점수",f"{top.score.mean():.1f}점")
+    d.metric("상승 종목 비중",f"{analysis_universe.change_pct.gt(0).mean()*100:.0f}%")
+    st.subheader("오늘의 AI 발견 TOP 3")
     if "live_price" in top.columns and top["live_price"].notna().any():
         display=top[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","live_price":"현재가","live_change_pct":"등락률(%)","score":"AI 점수","signal":"신호","reason":"분석 근거"})
         st.dataframe(mts_style(display,"등락률(%)",["현재가"]),use_container_width=True,hide_index=True)
@@ -604,7 +612,7 @@ elif page=="오늘의 발견":
 elif page=="AI 종목 랭킹":
     q=st.text_input("종목명 또는 종목코드 검색")
     market=st.selectbox("시장",["전체","KOSPI","KOSDAQ"])
-    view=ranked.copy()
+    view=ranked.head(3).copy()
     if q:view=view[view.name.astype(str).str.contains(q,case=False)|view.ticker.astype(str).str.contains(q)]
     if market!="전체":view=view[view.market==market]
     if "live_price" in view.columns and view["live_price"].notna().any():
@@ -614,7 +622,7 @@ elif page=="AI 종목 랭킹":
         show = view[["rank","name","ticker","market","score","signal","change_pct","close","volume","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","close":"KRX 종가","volume":"거래량","reason":"분석 근거"})
         st.dataframe(mts_style(show,"등락률(%)",["KRX 종가"]),use_container_width=True,hide_index=True)
 elif page=="종목 딥다이브":
-    options={str(r["name"])+" ("+str(r["ticker"])+")":r for _,r in ranked.iterrows()}
+    options={str(r["name"])+" ("+str(r["ticker"])+")":r for _,r in ranked.head(3).iterrows()}
     selected=st.selectbox("분석 종목",list(options))
     r=options[selected]
     hist=get_history(r["ticker"],asof=asof,use_demo=demo).copy()
