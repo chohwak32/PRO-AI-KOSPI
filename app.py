@@ -111,13 +111,6 @@ with st.sidebar:
                 except Exception:
                     st.error("메일 발송에 실패했습니다. 이메일 주소와 Supabase 설정을 확인해 주세요.")
 
-if auth_client is not None and user is None:
-    st.markdown('<div class="hero"><div class="eyebrow">✦ MEMBER ACCESS</div><h1>회원 전용 투자 인텔리전스</h1><p>로그인하거나 무료 회원가입 후 PICKSTOCK AI를 이용하세요.</p></div>', unsafe_allow_html=True)
-    st.info("왼쪽 회원 서비스에서 로그인 또는 무료 회원가입을 진행해 주세요.")
-    st.stop()
-elif auth_client is None:
-    st.info("회원가입·로그인 기능은 Supabase 연결 후 활성화됩니다. 현재는 공개 미리보기 모드입니다.")
-
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
@@ -147,6 +140,13 @@ with st.sidebar:
     if st.button("데이터 다시 분석",use_container_width=True):
         st.cache_data.clear()
         st.rerun()
+
+if auth_client is not None and user is None and page != "커뮤니티 게시판":
+    st.markdown('<div class="hero"><div class="eyebrow">✦ MEMBER ACCESS</div><h1>회원 전용 투자 인텔리전스</h1><p>로그인하거나 무료 회원가입 후 PICKSTOCK AI를 이용하세요.</p></div>', unsafe_allow_html=True)
+    st.info("게시판은 비회원도 읽을 수 있습니다. 나머지 투자 분석 기능은 로그인 후 이용해 주세요.")
+    st.stop()
+elif auth_client is None:
+    st.info("회원가입·로그인 기능은 Supabase 연결 후 활성화됩니다. 현재는 공개 미리보기 모드.")
 
 st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>한국 주식시장의 데이터와 기술적 지표를 분석해 관심 종목을 탐색합니다.<br>점수는 정보 탐색을 돕는 스크리닝 지표이며 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
 
