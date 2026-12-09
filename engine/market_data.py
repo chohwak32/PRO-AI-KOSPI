@@ -260,9 +260,67 @@ def _get_token(settings):
 
 @st.cache_data(ttl=72000, show_spinner=False)
 def _token_cached(base, appkey, appsecret):
-    response = requests.post(base+"/oauth2/tokenP",json={"grant_type":"client_credentials","appkey":appkey,"appsecret":appsecret},timeout=15)
-    response.raise_for_status()
-    return response.json()["access_token"]
+    """Issue and cache a KIS REST access token with actionable, secret-safe errors."""
+    import json
+
+    endpoint = base.rstrip("/") + "/oauth2/tokenP"
+    payload = {
+        "grant_type": "client_credentials",
+        "appkey": str(appkey).strip(),
+        "appsecret": str(appsecret).strip(),
+    }
+    headers = {
+        "Content-Type": "application/json; charset=UTF-8",
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (compatible; PICKSTOCKAI/1.0)",
+    }
+
+    if not payload["appkey"] or not payload["appsecret"]:
+        raise RuntimeError("KIS 앱키 또는 앱시크릿이 비어 있습니다. Streamlit Cloud Secrets를 확인해 주세요.")
+    if len(payload["appkey"]) > 36 or len(payload["appsecret"]) > 180:
+        raise RuntimeError("KIS 앱키/앱시크릿 길이가 공식 규격과 다릅니다. 앞뒤 공백이나 잘못 복사된 값을 확인해 주세요.")
+
+    try:
+        response = requests.post(
+            endpoint,
+            data=json.dumps(payload, ensure_ascii=False),
+            headers=headers,
+            timeout=20,
+        )
+    except requests.RequestException as exc:
+        raise RuntimeError(
+            f"KIS 토큰 서버 연결 실패({type(exc).__name__}). Streamlit Cloud의 외부 HTTPS 연결 상태를 확인해 주세요."
+        ) from exc
+
+    if response.status_code != 200:
+        # The response body is useful for diagnosing KIS/WAF errors. Never log credentials.
+        detail = (response.text or "").strip().replace(payload["appkey"], "[APPKEY]")
+        detail = detail.replace(payload["appsecret"], "[APPSECRET]")[:500]
+        env_name = "모의투자" if "openapivts" in base.lower() else "실전투자"
+        if response.status_code == 403:
+            hint = (
+                f"{env_name} 도메인에서 403이 반환됐습니다. "
+                "해당 환경에 맞는 앱키인지, KIS Developers에서 Open API 서비스 신청/사용 상태인지, "
+                "앱키가 차단·폐기되지 않았는지 확인해 주세요. "
+                "동일한 설정으로 로컬에서는 되고 Streamlit Cloud에서만 실패하면 서버 IP/보안정책 차단 여부를 "
+                "한국투자증권 Open API 고객센터에 확인해야 합니다."
+            )
+        elif response.status_code == 429:
+            hint = "토큰 발급 요청 제한(429)입니다. 토큰은 반복 발급하지 말고 잠시 기다린 뒤 다시 시도해 주세요."
+        else:
+            hint = f"KIS 토큰 발급 HTTP 오류({response.status_code})입니다. 앱키와 KIS_ENV 설정을 확인해 주세요."
+        raise RuntimeError(f"{hint} 응답: {detail or '응답 본문 없음'}")
+
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise RuntimeError("KIS 토큰 서버가 JSON이 아닌 응답을 반환했습니다. KIS 도메인 또는 네트워크 차단 여부를 확인해 주세요.") from exc
+
+    token = body.get("access_token")
+    if not token:
+        msg = str(body.get("msg1") or body.get("error_description") or body.get("error") or "access_token 필드 없음")
+        raise RuntimeError(f"KIS 토큰 발급 응답에 access_token이 없습니다: {msg[:300]}")
+    return token
 
 
 def _demo_snapshot():
