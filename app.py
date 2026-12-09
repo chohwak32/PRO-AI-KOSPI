@@ -40,14 +40,24 @@ settings=get_settings()
 init_db()
 
 def mts_style(frame, change_col, price_cols=()):
-    """Korean MTS convention: rise red, fall blue, unchanged neutral."""
+    """Color market moves and mosaic ranks 1-3 in displayed stock tables."""
     def paint_row(row):
         try:
             change = float(row.get(change_col, 0) or 0)
         except (TypeError, ValueError):
             change = 0
+        try:
+            rank = int(row.get("순위", row.get("rank", 99)))
+        except (TypeError, ValueError):
+            rank = 99
         color = "#ff5252" if change > 0 else ("#4f9bff" if change < 0 else "#c5ccd6")
-        return [f"color: {color}; font-weight: 700;" if col in price_cols or col == change_col else "" for col in row.index]
+        styles = []
+        for col in row.index:
+            style = f"color: {color}; font-weight: 700;" if col in price_cols or col == change_col else ""
+            if rank <= 3 and col not in {"순위", "rank"}:
+                style += " filter: blur(5px); opacity: 0.55;"
+            styles.append(style)
+        return styles
     styled = frame.style.apply(paint_row, axis=1)
     # Display stock price columns as whole won amounts (no decimal places).
     price_labels = {"현재가", "전일 대비", "KRX 종가", "종가", "시가", "고가", "저가", "live_price", "live_change", "close", "open", "high", "low"}
@@ -124,7 +134,7 @@ with st.sidebar:
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
-    pages=["오늘의 발견","오늘의 추천주 TOP 3","커뮤니티 게시판","통합 인텔리전스","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"]
+    pages=["오늘의 발견","오늘의 추천주 TOP 10","커뮤니티 게시판","통합 인텔리전스","AI 종목 랭킹","종목 딥다이브","추천 성과","서비스 안내"]
     if is_admin(user):
         pages.insert(0, "관리자")
     page=st.radio("메뉴",pages)
@@ -203,17 +213,17 @@ if settings["kis_ready"] and not demo and not ranked.empty:
         live_quote_error = str(exc)
 # Keep the full universe for market-wide calculations, but restrict visible stock rows.
 analysis_universe = ranked.copy()
-if page not in {"오늘의 추천주 TOP 3", "커뮤니티 게시판"}:
-    ranked = ranked[ranked["rank"] >= 4].copy()
-top = ranked.head(3).copy()
+if page != "커뮤니티 게시판":
+    ranked = ranked[ranked["rank"] <= 10].copy()
+top = ranked.head(10).copy()
 
 if page != "커뮤니티 게시판":
     if demo:
         st.warning("데모 모드: 표시되는 종목 가격 및 분석 데이터는 가상 데이터입니다. 실제 시장 데이터나 투자 추천이 아닙니다.")
     else:
         st.caption("데이터 기준: " + str(note) + " · 화면 생성: " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
-    if page != "오늘의 추천주 TOP 3":
-        st.info("종목 노출 기준이 적용되었습니다. 이 화면에는 AI 순위 4위 이하 종목만 표시됩니다. 1~3위 종목은 '오늘의 추천주 TOP 3' 메뉴에서 확인할 수 있습니다.")
+    if page != "커뮤니티 게시판":
+        st.info("AI 순위 1~10위를 표시합니다. 1~3위는 모자이크 처리되어 있으며, 4~10위는 종목 정보가 표시됩니다.")
         if not settings["kis_ready"]:
             st.warning("실시간 현재가 미연결: Streamlit Cloud Secrets에 KIS_APP_KEY와 KIS_APP_SECRET을 확인해 주세요.")
         elif live_quotes.empty:
@@ -330,7 +340,7 @@ elif page=="통합 인텔리전스":
     right.metric("평균 등락률", f"{analysis_universe.change_pct.mean():+.1f}%")
     st.markdown("#### KRX 시장 데이터")
     st.caption(str(note) + " · 화면 분석 시각 " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
-    market_view = ranked.head(3)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]].copy()
+    market_view = ranked.head(10)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]].copy()
     if not demo and not live_quotes.empty:
         market_view = market_view.merge(
             live_quotes[["ticker","live_price","live_change","live_change_pct","live_volume","live_trade_time"]],
@@ -391,8 +401,8 @@ elif page=="통합 인텔리전스":
         st.info("현재 표시할 공개 콘텐츠가 없습니다. 피드 연결 상태와 공개 여부를 확인해 주세요.")
     st.caption("피드 수집 확인 시각(UTC): " + collected_at)
     st.warning("콘텐츠 제목·요약은 투자 의견의 사실성을 보증하지 않습니다. 영상 전체 분석 및 삼프로TV 로그인/유료 자료는 이 공개 피드 기능에 포함되지 않습니다.")
-elif page=="오늘의 추천주 TOP 3":
-    st.subheader("오늘의 추천주 TOP 3")
+elif page=="오늘의 추천주 TOP 10":
+    st.subheader("오늘의 추천주 TOP 10 · 1~3위 모자이크")
     now_kst = datetime.now(ZoneInfo("Asia/Seoul"))
     today_label = now_kst.strftime("%Y년 %m월 %d일")
     st.caption(today_label + " · 분석 화면 생성 시각 " + now_kst.strftime("%H:%M:%S KST"))
@@ -414,7 +424,7 @@ elif page=="오늘의 추천주 TOP 3":
         st.write("당일 KIS 현재가가 연결되면 현재가와 등락률을 함께 표시합니다. KIS 연결 실패 시 기준 종가를 대신 표시합니다.")
         price_label = "현재가 / 기준 종가"
 
-    picks = ranked.head(3).copy()
+    picks = ranked.head(10).copy()
     if picks.empty:
         st.warning("추천 후보를 계산할 수 없습니다. 시장 데이터 연결을 확인해 주세요.")
     else:
@@ -594,10 +604,10 @@ elif page=="커뮤니티 게시판":
 elif page=="오늘의 발견":
     a,b,c,d=st.columns(4)
     a.metric("분석 종목",str(len(analysis_universe))+"개")
-    b.metric("관심 후보",str(len(top))+"개")
-    c.metric("TOP 3 평균 점수",f"{top.score.mean():.1f}점")
+    b.metric("표시 후보",str(len(top))+"개")
+    c.metric("TOP 10 평균 점수",f"{top.score.mean():.1f}점")
     d.metric("상승 종목 비중",f"{analysis_universe.change_pct.gt(0).mean()*100:.0f}%")
-    st.subheader("오늘의 AI 발견 · 4위 이하 종목")
+    st.subheader("오늘의 AI 발견 TOP 10 · 1~3위 모자이크")
     if "live_price" in top.columns and top["live_price"].notna().any():
         display=top[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","live_price":"현재가","live_change_pct":"등락률(%)","score":"AI 점수","signal":"신호","reason":"분석 근거"})
         st.dataframe(mts_style(display,"등락률(%)",["현재가"]),use_container_width=True,hide_index=True)
@@ -612,7 +622,7 @@ elif page=="오늘의 발견":
 elif page=="AI 종목 랭킹":
     q=st.text_input("종목명 또는 종목코드 검색")
     market=st.selectbox("시장",["전체","KOSPI","KOSDAQ"])
-    view=ranked.head(3).copy()
+    view=ranked.head(10).copy()
     if q:view=view[view.name.astype(str).str.contains(q,case=False)|view.ticker.astype(str).str.contains(q)]
     if market!="전체":view=view[view.market==market]
     if "live_price" in view.columns and view["live_price"].notna().any():
@@ -622,7 +632,7 @@ elif page=="AI 종목 랭킹":
         show = view[["rank","name","ticker","market","score","signal","change_pct","close","volume","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","close":"KRX 종가","volume":"거래량","reason":"분석 근거"})
         st.dataframe(mts_style(show,"등락률(%)",["KRX 종가"]),use_container_width=True,hide_index=True)
 elif page=="종목 딥다이브":
-    options={str(r["name"])+" ("+str(r["ticker"])+")":r for _,r in ranked.head(3).iterrows()}
+    options={str(r["name"])+" ("+str(r["ticker"])+")":r for _,r in ranked[ranked["rank"] >= 4].head(7).iterrows()}
     selected=st.selectbox("분석 종목",list(options))
     r=options[selected]
     hist=get_history(r["ticker"],asof=asof,use_demo=demo).copy()
@@ -643,9 +653,9 @@ elif page=="추천 성과":
     perf=load_latest_recommendations(limit=300)
     if perf.empty:st.info("아직 기록된 분석 결과가 없습니다.")
     else:
-        if page != "오늘의 추천주 TOP 3" and "rank" in perf.columns:
-            perf = perf[pd.to_numeric(perf["rank"], errors="coerce") >= 4]
-        st.dataframe(perf.head(3),use_container_width=True,hide_index=True)
+        if "rank" in perf.columns:
+            perf = perf[pd.to_numeric(perf["rank"], errors="coerce") <= 10]
+        st.dataframe(mts_style(perf.head(10).rename(columns={"rank":"순위"}), "등락률(%)" if "등락률(%)" in perf.columns else "change_pct"),use_container_width=True,hide_index=True)
     st.caption("현재는 추천 시점 기록만 저장합니다. 실제 누적 수익률 및 벤치마크 대비 성과 검증은 구현되어 있지 않습니다.")
 else:
     st.subheader("PICKSTOCK AI 소개")
