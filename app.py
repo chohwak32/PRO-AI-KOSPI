@@ -166,19 +166,22 @@ def load_ranked(asof,max_symbols,use_demo):
     return result,note
 
 asof=datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d")
-with st.spinner("시장 데이터를 수집하고 분석하고 있습니다..."):
-    ranked,note=load_ranked(asof,count,demo)
-if ranked.empty:
-    st.error("분석 데이터를 불러오지 못했습니다. 데모 데이터를 켜거나 데이터 연결을 확인해 주세요.")
-    st.error(note)
-    st.stop()
+if page == "커뮤니티 게시판":
+    ranked, note = pd.DataFrame(), "커뮤니티 게시판"
+else:
+    with st.spinner("시장 데이터를 수집하고 분석하고 있습니다..."):
+        ranked,note=load_ranked(asof,count,demo)
+    if ranked.empty:
+        st.error("분석 데이터를 불러오지 못했습니다. 데모 데이터를 켜거나 데이터 연결을 확인해 주세요.")
+        st.error(note)
+        st.stop()
 
 save_recommendations(ranked.head(10))
 top=ranked.head(10).copy()
 
 live_quotes = pd.DataFrame()
 live_quote_error = ""
-if settings["kis_ready"] and not demo:
+if settings["kis_ready"] and not demo and not ranked.empty:
     try:
         # Quote snapshots are fetched for the visible analysis universe and cached for 10 seconds.
         live_quotes = get_live_quotes(tuple(ranked.head(count)["ticker"].astype(str).tolist()))
