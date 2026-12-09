@@ -642,7 +642,7 @@ elif page=="종목 딥다이브":
 elif page=="추천 성과":
     perf=load_latest_recommendations(limit=300)
     if perf.empty:st.info("아직 기록된 분석 결과가 없습니다.")
-    else:st.dataframe(perf,use_container_width=True,hide_index=True)
+    else:st.dataframe(perf.head(3),use_container_width=True,hide_index=True)
     st.caption("현재는 추천 시점 기록만 저장합니다. 실제 누적 수익률 및 벤치마크 대비 성과 검증은 구현되어 있지 않습니다.")
 else:
     st.subheader("PICKSTOCK AI 소개")
