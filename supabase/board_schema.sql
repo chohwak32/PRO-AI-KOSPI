@@ -83,3 +83,16 @@ using (
   auth.uid() = author_id
   or lower(coalesce(auth.jwt() ->> 'email','')) = 'bluse323@gmail.com'
 );
+
+-- Explicit SQL privileges are required in addition to RLS policies.
+-- RLS decides which rows each role may access; GRANT enables table operations.
+grant select on table public.board_posts to anon, authenticated;
+grant insert, update, delete on table public.board_posts to authenticated;
+
+grant select on table public.board_comments to anon, authenticated;
+grant insert, delete on table public.board_comments to authenticated;
+
+-- Identity sequences are normally handled by PostgreSQL identity semantics;
+-- grant sequence access explicitly for compatibility with existing projects.
+grant usage, select on sequence public.board_posts_id_seq to authenticated;
+grant usage, select on sequence public.board_comments_id_seq to authenticated;
