@@ -618,7 +618,7 @@ elif page=="오늘의 발견":
         display=top[["rank","name","ticker","market","score","signal","change_pct","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","reason":"분석 근거"})
         st.dataframe(mts_style(display,"등락률(%)",[]),use_container_width=True,hide_index=True)
     st.subheader("관심 점수 분포 · 4~10위")
-    visible_chart = top[top["rank"] >= 4]
+    visible_chart = top[pd.to_numeric(top["rank"], errors="coerce").between(4, 10)].sort_values("rank", ascending=True).copy()
     if not visible_chart.empty:
         st.bar_chart(visible_chart.set_index("name")["score"])
         first=visible_chart.iloc[0]
