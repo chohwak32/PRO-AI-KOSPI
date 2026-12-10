@@ -348,9 +348,12 @@ elif page=="통합 인텔리전스":
     st.subheader("KRX × 삼프로TV × 미국주식 통합 인텔리전스")
     st.caption("시장 수치는 KRX 일별 데이터 기반이며, 콘텐츠 피드는 공개적으로 접근 가능한 자료만 표시합니다.")
     left, middle, right = st.columns(3)
-    left.metric("분석 대상", f"{len(analysis_universe):,}개 종목")
-    middle.metric("상승 종목 비중", f"{analysis_universe.change_pct.gt(0).mean()*100:.1f}%")
-    right.metric("평균 등락률", f"{analysis_universe.change_pct.mean():+.1f}%")
+    with left:
+        st.metric("분석 대상", f"{len(analysis_universe):,}개 종목")
+    with middle:
+        st.metric("상승 종목 비중", f"{analysis_universe.change_pct.gt(0).mean()*100:.1f}%")
+    with right:
+        st.metric("평균 등락률", f"{analysis_universe.change_pct.mean():+.1f}%")
     st.markdown("#### KRX 시장 데이터")
     st.caption(str(note) + " · 화면 분석 시각 " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
     market_view = ranked.head(10)[["rank","name","ticker","market","close","change_pct","volume","score","signal","reason"]].copy()
@@ -504,10 +507,14 @@ elif page=="커뮤니티 게시판":
     active_posts = sum(1 for p in posts if p.get("category") in CATEGORIES)
     latest_time = str(posts[0].get("created_at") or "")[:16].replace("T", " ") if posts else "-"
     metric_cols = st.columns(4)
-    metric_cols[0].metric("전체 게시글", f"{total_posts:,}건")
-    metric_cols[1].metric("게시판", f"{total_categories}개")
-    metric_cols[2].metric("최근 등록", latest_time.split(" ")[0] if latest_time != "-" else "-")
-    metric_cols[3].metric("참여 권한", "회원 작성" if is_member else "읽기 전용")
+    with metric_cols[0]:
+        st.metric("전체 게시글", f"{total_posts:,}건")
+    with metric_cols[1]:
+        st.metric("게시판", f"{total_categories}개")
+    with metric_cols[2]:
+        st.metric("최근 등록", latest_time.split(" ")[0] if latest_time != "-" else "-")
+    with metric_cols[3]:
+        st.metric("참여 권한", "회원 작성" if is_member else "읽기 전용")
 
     top_left, top_right = st.columns([3, 1])
     with top_left:
@@ -621,10 +628,14 @@ elif page=="커뮤니티 게시판":
 
 elif page=="오늘의 발견":
     a,b,c,d=st.columns(4)
-    a.metric("분석 종목",str(len(analysis_universe))+"개")
-    b.metric("표시 후보",str(len(top))+"개")
-    c.metric("TOP 10 평균 점수",f"{top.score.mean():.1f}점")
-    d.metric("상승 종목 비중",f"{analysis_universe.change_pct.gt(0).mean()*100:.0f}%")
+    with a:
+        st.metric("분석 종목",str(len(analysis_universe))+"개")
+    with b:
+        st.metric("표시 후보",str(len(top))+"개")
+    with c:
+        st.metric("TOP 10 평균 점수",f"{top.score.mean():.1f}점")
+    with d:
+        st.metric("상승 종목 비중",f"{analysis_universe.change_pct.gt(0).mean()*100:.0f}%")
     st.subheader("오늘의 AI 발견 TOP 10")
     if "live_price" in top.columns and top["live_price"].notna().any():
         display=top[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","live_price":"현재가","live_change_pct":"등락률(%)","score":"AI 점수","signal":"신호","reason":"분석 근거"})
@@ -684,12 +695,14 @@ elif page=="종목 딥다이브":
     hist["ma5"]=hist.close.rolling(5).mean()
     hist["ma20"]=hist.close.rolling(20).mean()
     x,y,z=st.columns(3)
-    x.metric("AI 스크리닝 점수",f'{r["score"]:.1f}/100',r["signal"])
+    with x:
+        st.metric("AI 스크리닝 점수",f'{r["score"]:.1f}/100',r["signal"])
     current_price = r.get("live_price") if pd.notna(r.get("live_price", float("nan"))) else r["close"]
     current_change = r.get("live_change_pct") if pd.notna(r.get("live_change_pct", float("nan"))) else r["change_pct"]
     price_color = "#ff5252" if float(current_change) > 0 else ("#4f9bff" if float(current_change) < 0 else "#c5ccd6")
     y.markdown(f'<div style="padding:12px 4px"><div style="font-size:13px;color:#aab8cc">현재가 · {"한국투자증권" if pd.notna(r.get("live_price", float("nan"))) else "KRX 종가"}</div><div style="font-size:25px;font-weight:800;color:{price_color}">{float(current_price):,.0f}원</div><div style="font-weight:700;color:{price_color}">{float(current_change):+.2f}%</div></div>',unsafe_allow_html=True)
-    z.metric("거래량 배수",f'{r["volume_ratio"]:.2f}x')
+    with z:
+        st.metric("거래량 배수",f'{r["volume_ratio"]:.2f}x')
     st.line_chart(hist.set_index("date")[["close","ma5","ma20"]].tail(90))
     parts=pd.DataFrame({"분석 항목":["거래량","추세","RSI","MACD","거래대금"],"점수":[r["volume_score"],r["trend_score"],r["rsi_score"],r["macd_score"],r["value_score"]]})
     st.bar_chart(parts.set_index("분석 항목"))
