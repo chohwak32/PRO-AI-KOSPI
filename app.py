@@ -164,9 +164,28 @@ with st.sidebar:
         st.cache_data.clear()
         st.rerun()
 
-# 공개 콘텐츠는 로그인 없이 읽을 수 있도록 유지합니다. 게시글 작성·회원 관리는 인증을 요구합니다.
+# 게시판과 공개 안내 메뉴는 비회원 열람을 허용하고, 분석 메뉴는 로그인 후 이용합니다.
+public_pages = {
+    "커뮤니티 게시판",
+    "문의 및 운영정보",
+    "이용약관",
+    "서비스 안내",
+    "투자 학습 가이드",
+    "개인정보처리방침",
+    "투자위험고지",
+}
 if auth_client is None:
     st.sidebar.caption("회원 기능은 Supabase 연결 후 활성화됩니다.")
+elif user is None and page not in public_pages:
+    st.markdown(
+        '<div class="hero"><div class="eyebrow">✦ MEMBER ACCESS</div>'
+        '<h1>로그인 후 이용할 수 있는 메뉴입니다.</h1>'
+        '<p>커뮤니티 게시판과 공개 안내 페이지는 비회원도 열람할 수 있습니다. '
+        '시장 분석 및 종목 관련 메뉴는 로그인 후 이용해 주세요.</p></div>',
+        unsafe_allow_html=True,
+    )
+    st.info("왼쪽 메뉴의 로그인 탭에서 로그인하거나 회원가입해 주세요.")
+    st.stop()
 
 if page != "커뮤니티 게시판":
     st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>5·20·60·120일 이동평균, 거래량, RSI, MACD, 거래대금을 종합해 관심 종목을 스크리닝합니다.<br>외국인·기관 수급과 금리·환율 등 거시지표는 검증된 데이터 연결 전까지 점수에 포함하지 않습니다. 점수는 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
