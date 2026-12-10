@@ -7,7 +7,7 @@ from engine.market_data import get_market_snapshot, get_history, get_live_quotes
 from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
-from engine.investor_macro import get_investor_flows, get_googlefinance_usdkrw
+from engine.investor_macro import get_investor_flows
 from engine.research_sources import load_public_research
 from engine.board import CATEGORIES, list_posts, get_post, create_post, list_comments, create_comment, delete_post, delete_comment
 from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban, delete_member
@@ -138,7 +138,7 @@ with st.sidebar:
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
-    pages=["통합 인텔리전스","오늘의 추천주 TOP 3","오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","수급·환율 분석","커뮤니티 게시판","문의 및 운영정보","이용약관","서비스 안내","투자 학습 가이드","개인정보처리방침","투자위험고지"]
+    pages=["통합 인텔리전스","오늘의 추천주 TOP 3","오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","수급 분석","커뮤니티 게시판","문의 및 운영정보","이용약관","서비스 안내","투자 학습 가이드","개인정보처리방침","투자위험고지"]
     if is_admin(user):
         pages.insert(0, "관리자")
     page=st.radio("메뉴",pages)
@@ -189,7 +189,7 @@ elif user is None and page not in public_pages:
     st.stop()
 
 if page != "커뮤니티 게시판":
-    st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>5·20·60·120일 이동평균, 거래량, RSI, MACD, 거래대금을 종합해 관심 종목을 스크리닝합니다.<br>외국인·기관의 최근 확정 수급을 보조 점수에 제한 반영하며, 환율은 별도 대시보드에서 확인할 수 있습니다. 점수는 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
+    st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>5·20·60·120일 이동평균, 거래량, RSI, MACD, 거래대금을 종합해 관심 종목을 스크리닝합니다.<br>외국인·기관의 최근 확정 수급을 보조 점수에 제한 반영하며,  점수는 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
 
 @st.cache_data(ttl=300,show_spinner=False)
 def load_ranked(asof,max_symbols,use_demo):
@@ -263,20 +263,15 @@ if settings["kis_ready"] and not demo and not ranked.empty:
 # Keep the full universe for market-wide calculations, but restrict visible stock rows.
 analysis_universe = ranked.copy()
 
-if page == "수급·환율 분석":
-    st.subheader("외국인·기관 수급 및 원/달러 환율")
-    st.caption("수급은 KRX 기반 최근 확정 일별 데이터이며 장중 실시간 추정치가 아닙니다. 환율은 Google Sheets에 입력한 GOOGLEFINANCE 결과를 읽습니다.")
+if page == "수급 분석":
+    st.subheader("외국인·기관 수급 분석")
+    st.caption("KRX 기반 최근 확정 일별 데이터이며 장중 실시간 추정치가 아닙니다.")
     try:
         flow_board = get_investor_flows(tuple(analysis_universe.head(30)["ticker"].astype(str).tolist()), asof)
     except Exception as exc:
         flow_board = pd.DataFrame()
         st.warning("투자자 수급을 조회하지 못했습니다: " + str(exc)[:220])
-    try:
-        fx = get_googlefinance_usdkrw()
-    except Exception as exc:
-        fx = None
-        st.warning("Google Finance 환율 조회 오류: " + str(exc)[:180])
-    c1, c2, c3 = st.columns(3)
+    c1, c2 = st.columns(2)
     if not flow_board.empty:
         c1.metric("외국인 순매수 · 최근 5거래일", f'{flow_board["외국인 5일 순매수"].sum()/100000000:,.1f}억원')
         c2.metric("기관 순매수 · 최근 5거래일", f'{flow_board["기관 5일 순매수"].sum()/100000000:,.1f}억원')
@@ -285,12 +280,6 @@ if page == "수급·환율 분석":
         c1.metric("외국인 순매수", "데이터 없음")
         c2.metric("기관 순매수", "데이터 없음")
         st.warning("KRX에서 조회된 수급 데이터가 없습니다. 장중 실시간 추정 수급은 별도 데이터 공급 계약이 필요합니다.")
-    if fx and fx.get("rate"):
-        c3.metric("USD/KRW · Google Finance", f'{fx["rate"]:,.2f}원')
-        st.caption("Google Sheets GOOGLEFINANCE 기반 · 조회 " + fx.get("fetched_at", "시각 미상"))
-    else:
-        c3.metric("USD/KRW", "연결 필요")
-        st.info('Google Sheets에서 =GOOGLEFINANCE("CURRENCY:USDKRW") 를 입력하고 CSV로 웹 게시한 뒤, 게시 CSV URL을 Streamlit Secrets의 GOOGLEFINANCE_CSV_URL에 등록하세요.')
     st.caption("종목 랭킹에는 최근 5거래일 외국인·기관 순매수 방향을 최대 ±2점의 보조 점수로 반영합니다. 장중 실시간 추정치가 아니며, 성과 검증 전의 초기 가중치입니다.")
 
 if page != "커뮤니티 게시판" and not ranked.empty and "rank" in ranked.columns:
@@ -513,7 +502,7 @@ elif page=="오늘의 추천주 TOP 3":
                 on="ticker", how="left"
             )
         st.caption("추천 기준: 5·20·60·120일 이동평균(25점) · 거래량(15점) · RSI(10점) · MACD(15점) · 거래대금(5점)을 100점으로 환산한 기술적 스크리닝")
-        st.info("외국인·기관 순매수와 기준금리·환율·물가·PMI 데이터는 현재 앱에 검증 가능한 종목별/시점별 원천 데이터가 연결되어 있지 않아 점수에서 제외했습니다. 해당 항목을 임의의 값으로 채우지 않습니다.")
+        st.info("외국인·기관 순매수와 기준금리·물가·PMI 데이터는 현재 앱에 검증 가능한 종목별/시점별 원천 데이터가 연결되어 있지 않아 점수에서 제외했습니다. 해당 항목을 임의의 값으로 채우지 않습니다.")
         cards = st.columns(3)
         for idx, (_, item) in enumerate(picks.iterrows()):
             with cards[idx % 3]:
@@ -771,7 +760,7 @@ elif page == "서비스 안내":
     - **커뮤니티:** 이용자가 시장 의견과 질문을 공유합니다. 게시물은 작성자 개인의 의견입니다.
     
     ### 점수 산정 기준
-    현재 기술적 점수는 이동평균 추세 25점, 거래량 15점, RSI 10점, MACD 15점, 거래대금 5점으로 구성된 원점수 70점을 100점 기준으로 환산합니다. 외국인·기관 수급 및 금리·환율·물가·PMI는 검증된 시점별 데이터 연결이 없어 점수에서 제외합니다. 누락된 데이터를 임의 추정하지 않습니다.
+    현재 기술적 점수는 이동평균 추세 25점, 거래량 15점, RSI 10점, MACD 15점, 거래대금 5점으로 구성된 원점수 70점을 100점 기준으로 환산합니다. 외국인·기관 수급 및 금리·물가·PMI는 검증된 시점별 데이터 연결이 없어 점수에서 제외합니다. 누락된 데이터를 임의 추정하지 않습니다.
     
     ### 데이터 해석 원칙
     데이터 공급원, 거래일, 장중 여부, 수정주가 반영 여부에 따라 값이 달라질 수 있습니다. 장 종료 후 일봉 지표와 장중 현재가 스냅샷은 서로 다른 기준일 수 있습니다. 종목 비교 시 동일 기간과 동일 데이터 기준인지 확인하세요.
@@ -884,7 +873,7 @@ elif page == "투자위험고지":
     2. **수익을 보장하지 않습니다.** 과거 가격과 기술적 지표는 미래 수익률이나 상승 확률을 보장하지 않습니다.
     3. **데이터 지연·오류 가능성:** 휴장일, 장중·장마감 시점, 수정주가, 공급원 장애 및 API 제한으로 값이 누락되거나 달라질 수 있습니다.
     4. **후행·오신호 위험:** 이동평균선은 과거 가격을 요약하며 RSI·MACD는 강한 추세나 횡보장에서 잘못된 신호를 줄 수 있습니다.
-    5. **미반영 정보:** 외국인·기관 수급, 금리, 환율, 물가, PMI, 기업 재무제표와 공시를 현재 종합 점수에 모두 반영하지 않습니다. 별도 확인이 필요합니다.
+    5. **미반영 정보:** 외국인·기관 수급, 금리, 물가, PMI, 기업 재무제표와 공시를 현재 종합 점수에 모두 반영하지 않습니다. 별도 확인이 필요합니다.
     6. **유동성과 비용:** 호가 스프레드, 거래량 부족, 가격 급변, 수수료 및 세금은 실제 결과에 영향을 줍니다.
     7. **집중·레버리지 위험:** 특정 종목·업종에 집중하거나 신용·미수·레버리지를 이용하면 손실이 커질 수 있습니다.
     8. **최종 판단:** 투자 전 기업 공시, 재무정보, 상품 구조와 본인의 투자 목적·기간·위험 감수 수준을 확인하세요.
@@ -937,7 +926,7 @@ with st.expander("📘 참고 지표 안내 · 점수 산정 방식과 해석 �
 
     ### 현재 점수에 포함되는 수급·거시 지표
     외국인·기관 수급은 KRX 최근 5거래일 확정 순매수 방향을 최대 ±2점 보조 점수로 제한 반영합니다. 장중 실시간 추정 수급은 아닙니다.
-    환율은 Google Sheets GOOGLEFINANCE 연동이 설정된 경우 수급·환율 대시보드에 표시하며, 업종별 민감도 검증 전에는 종목 점수에 직접 가감하지 않습니다. 금리 지표는 아직 점수에 반영하지 않습니다.
+    금리 지표는 아직 점수에 반영하지 않습니다.
 
     ### 데이터와 이용 시 유의사항
     분석은 연결된 KRX 또는 대체 일봉 데이터 기준으로 수행되며, KIS 현재가는 연결된 경우 별도의 REST 시세 스냅샷으로 표시합니다.
