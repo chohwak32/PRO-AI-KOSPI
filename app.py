@@ -215,8 +215,8 @@ if settings["kis_ready"] and not demo and not ranked.empty:
         live_quote_error = str(exc)
 # Keep the full universe for market-wide calculations, but restrict visible stock rows.
 analysis_universe = ranked.copy()
-if page != "커뮤니티 게시판":
-    ranked = ranked[ranked["rank"] <= 10].copy()
+if page != "커뮤니티 게시판" and not ranked.empty and "rank" in ranked.columns:
+    ranked = ranked[pd.to_numeric(ranked["rank"], errors="coerce") <= 10].copy()
 top = ranked.head(10).copy()
 
 if page != "커뮤니티 게시판":
