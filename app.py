@@ -7,6 +7,7 @@ from engine.market_data import get_market_snapshot, get_history, get_live_quotes
 from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
+from engine.investor_macro import get_investor_flows, get_googlefinance_usdkrw
 from engine.research_sources import load_public_research
 from engine.board import CATEGORIES, list_posts, get_post, create_post, list_comments, create_comment, delete_post, delete_comment
 from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban, delete_member
@@ -137,7 +138,7 @@ with st.sidebar:
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
-    pages=["통합 인텔리전스","오늘의 추천주 TOP 3","오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","커뮤니티 게시판","문의 및 운영정보","이용약관","서비스 안내","투자 학습 가이드","개인정보처리방침","투자위험고지"]
+    pages=["통합 인텔리전스","오늘의 추천주 TOP 3","오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","수급·환율 분석","커뮤니티 게시판","문의 및 운영정보","이용약관","서비스 안내","투자 학습 가이드","개인정보처리방침","투자위험고지"]
     if is_admin(user):
         pages.insert(0, "관리자")
     page=st.radio("메뉴",pages)
@@ -187,6 +188,36 @@ elif user is None and page not in public_pages:
     st.info("왼쪽 메뉴의 로그인 탭에서 로그인하거나 회원가입해 주세요.")
     st.stop()
 
+if page == "수급·환율 분석":
+    st.subheader("외국인·기관 수급 및 원/달러 환율")
+    st.caption("수급은 KRX 기반 최근 확정 일별 데이터이며 장중 실시간 추정치가 아닙니다. 환율은 Google Sheets에 입력한 GOOGLEFINANCE 결과를 읽습니다.")
+    try:
+        flow_board = get_investor_flows(tuple(analysis_universe.head(30)["ticker"].astype(str).tolist()), asof)
+    except Exception as exc:
+        flow_board = pd.DataFrame()
+        st.warning("투자자 수급을 조회하지 못했습니다: " + str(exc)[:220])
+    try:
+        fx = get_googlefinance_usdkrw()
+    except Exception as exc:
+        fx = None
+        st.warning("Google Finance 환율 조회 오류: " + str(exc)[:180])
+    c1, c2, c3 = st.columns(3)
+    if not flow_board.empty:
+        c1.metric("외국인 순매수 · 최근 5거래일", f'{flow_board["외국인 5일 순매수"].sum()/100000000:,.1f}억원')
+        c2.metric("기관 순매수 · 최근 5거래일", f'{flow_board["기관 5일 순매수"].sum()/100000000:,.1f}억원')
+        st.dataframe(flow_board, use_container_width=True, hide_index=True)
+    else:
+        c1.metric("외국인 순매수", "데이터 없음")
+        c2.metric("기관 순매수", "데이터 없음")
+        st.warning("KRX에서 조회된 수급 데이터가 없습니다. 장중 실시간 추정 수급은 별도 데이터 공급 계약이 필요합니다.")
+    if fx and fx.get("rate"):
+        c3.metric("USD/KRW · Google Finance", f'{fx["rate"]:,.2f}원')
+        st.caption("Google Sheets GOOGLEFINANCE 기반 · 조회 " + fx.get("fetched_at", "시각 미상"))
+    else:
+        c3.metric("USD/KRW", "연결 필요")
+        st.info('Google Sheets에서 =GOOGLEFINANCE("CURRENCY:USDKRW") 를 입력하고 CSV로 웹 게시한 뒤, 게시 CSV URL을 Streamlit Secrets의 GOOGLEFINANCE_CSV_URL에 등록하세요.')
+    st.caption("종목 랭킹에는 최근 5거래일 외국인·기관 순매수 방향을 최대 ±2점의 보조 점수로 반영합니다. 장중 실시간 추정치가 아니며, 성과 검증 전의 초기 가중치입니다.")
+
 if page != "커뮤니티 게시판":
     st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>5·20·60·120일 이동평균, 거래량, RSI, MACD, 거래대금을 종합해 관심 종목을 스크리닝합니다.<br>외국인·기관 수급과 금리·환율 등 거시지표는 검증된 데이터 연결 전까지 점수에 포함하지 않습니다. 점수는 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
 
@@ -216,6 +247,31 @@ else:
         st.error("분석 데이터를 불러오지 못했습니다. 데모 데이터를 켜거나 데이터 연결을 확인해 주세요.")
         st.error(note)
         st.info("데이터 조회에 실패해도 서비스 안내, 투자 학습 가이드, 개인정보처리방침 등 공개 안내 페이지는 메뉴에서 확인할 수 있습니다.")
+
+# KRX 최근 확정 수급을 보조 점수에 제한적으로 반영합니다(장중 실시간 수급 아님).
+if not ranked.empty and not demo:
+    try:
+        flow_scores = get_investor_flows(tuple(ranked["ticker"].astype(str).tolist()), asof)
+        if not flow_scores.empty:
+            ranked = ranked.merge(flow_scores, left_on="ticker", right_on="종목코드", how="left")
+            def _flow_adjust(row):
+                foreign = pd.to_numeric(row.get("외국인 5일 순매수"), errors="coerce")
+                institution = pd.to_numeric(row.get("기관 5일 순매수"), errors="coerce")
+                if pd.isna(foreign) or pd.isna(institution):
+                    return 0.0
+                if foreign > 0 and institution > 0:
+                    return 2.0
+                if foreign < 0 and institution < 0:
+                    return -2.0
+                if foreign > 0 or institution > 0:
+                    return 0.5
+                if foreign < 0 or institution < 0:
+                    return -0.5
+                return 0.0
+            ranked["수급 점수 조정"] = ranked.apply(_flow_adjust, axis=1)
+            ranked["score"] = (pd.to_numeric(ranked["score"], errors="coerce") + ranked["수급 점수 조정"]).clip(0, 100).round(1)
+    except Exception:
+        pass
 
 if not ranked.empty:
     save_recommendations(ranked.head(10))
