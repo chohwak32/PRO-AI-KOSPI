@@ -7,7 +7,7 @@ from engine.market_data import get_market_snapshot, get_history, get_live_quotes
 from engine.scoring import rank_stocks
 from engine.storage import init_db, save_recommendations, load_latest_recommendations
 from engine.config import get_settings
-from engine.investor_macro import get_investor_flows
+from engine.investor_macro import get_investor_flows, get_investor_flow_history
 from engine.research_sources import load_public_research
 from engine.board import CATEGORIES, list_posts, get_post, create_post, list_comments, create_comment, delete_post, delete_comment
 from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban, delete_member
@@ -275,6 +275,17 @@ if page == "수급 분석":
     if not flow_board.empty:
         c1.metric("외국인 순매수 · 최근 5거래일", f'{flow_board["외국인 5일 순매수"].sum()/100000000:,.1f}억원')
         c2.metric("기관 순매수 · 최근 5거래일", f'{flow_board["기관 5일 순매수"].sum()/100000000:,.1f}억원')
+        st.subheader("최근 20거래일 일별 순매수 추이")
+        try:
+            flow_history = get_investor_flow_history(tuple(analysis_universe.head(30)["ticker"].astype(str).tolist()), asof)
+            if not flow_history.empty:
+                chart_data = flow_history.set_index("일자")[["외국인 순매수(억원)", "기관 순매수(억원)"]]
+                st.line_chart(chart_data, use_container_width=True)
+                st.caption("분석 대상 상위 30개 종목의 일별 순매수 합계입니다. 양수는 순매수, 음수는 순매도를 뜻합니다.")
+            else:
+                st.info("선그래프를 표시할 수 있는 일별 수급 데이터가 없습니다.")
+        except Exception as exc:
+            st.warning("수급 추이 그래프를 불러오지 못했습니다: " + str(exc)[:180])
         st.dataframe(flow_board, use_container_width=True, hide_index=True)
     else:
         c1.metric("외국인 순매수", "데이터 없음")
