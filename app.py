@@ -213,7 +213,9 @@ if settings["kis_ready"] and not demo and not ranked.empty:
             top = ranked.head(10).copy()
     except Exception as exc:
         live_quote_error = str(exc)
-# Keep the full universe for market-wide calculations, but restrict visible stock rows.
+# Preserve the full calculated ranking for the dedicated ranking page.
+ranking_view = ranked.copy()
+# Keep the full universe for market-wide calculations, but restrict other pages to the top 10.
 analysis_universe = ranked.copy()
 if page != "커뮤니티 게시판" and not ranked.empty and "rank" in ranked.columns:
     ranked = ranked[pd.to_numeric(ranked["rank"], errors="coerce") <= 10].copy()
@@ -645,17 +647,24 @@ elif page=="오늘의 발견":
     else:
         st.info("현재 표시할 4~10위 종목이 없습니다.")
 elif page=="AI 종목 랭킹":
+    st.caption("전체 분석 순위 중 4위부터 100위까지 표시합니다. 1~3위는 오늘의 추천주 TOP 3 메뉴에서 확인할 수 있습니다.")
     q=st.text_input("종목명 또는 종목코드 검색")
     market=st.selectbox("시장",["전체","KOSPI","KOSDAQ"])
-    view=ranked.head(10).copy()
-    if q:view=view[view.name.astype(str).str.contains(q,case=False)|view.ticker.astype(str).str.contains(q)]
-    if market!="전체":view=view[view.market==market]
-    if "live_price" in view.columns and view["live_price"].notna().any():
-        show = view[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","live_price":"현재가","live_change_pct":"등락률(%)","score":"AI 점수","signal":"신호","reason":"분석 근거"})
-        st.dataframe(mts_style(show,"등락률(%)",["현재가"]),use_container_width=True,hide_index=True)
+    if ranking_view.empty or "rank" not in ranking_view.columns:
+        st.info("표시할 종목 데이터가 없습니다. 분석 범위와 시장 데이터 연결을 확인해 주세요.")
     else:
-        show = view[["rank","name","ticker","market","score","signal","change_pct","close","volume","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","close":"KRX 종가","volume":"거래량","reason":"분석 근거"})
-        st.dataframe(mts_style(show,"등락률(%)",["KRX 종가"]),use_container_width=True,hide_index=True)
+        view=ranking_view[pd.to_numeric(ranking_view["rank"],errors="coerce").between(4,100)].copy()
+        if q:
+            view=view[view.name.astype(str).str.contains(q,case=False,na=False)|view.ticker.astype(str).str.contains(q,na=False)]
+        if market!="전체":view=view[view.market==market]
+        if view.empty:
+            st.info("조건에 맞는 4~100위 종목이 없습니다.")
+        elif "live_price" in view.columns and view["live_price"].notna().any():
+            show = view[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","live_price":"현재가","live_change_pct":"등락률(%)","score":"AI 점수","signal":"신호","reason":"분석 근거"})
+            st.dataframe(show.style.format({"현재가":"{:,.0f}","등락률(%)":"{:+.2f}","AI 점수":"{:.1f}"}),use_container_width=True,hide_index=True)
+        else:
+            show = view[["rank","name","ticker","market","score","signal","change_pct","close","volume","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"종목코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","close":"KRX 종가","volume":"거래량","reason":"분석 근거"})
+            st.dataframe(show.style.format({"AI 점수":"{:.1f}","등락률(%)":"{:+.2f}","KRX 종가":"{:,.0f}","거래량":"{:,.0f}"}),use_container_width=True,hide_index=True)
 elif page=="종목 딥다이브":
     options={str(r["name"])+" ("+str(r["ticker"])+")":r for _,r in ranked[ranked["rank"] >= 4].head(7).iterrows()}
     selected=st.selectbox("분석 종목",list(options))
