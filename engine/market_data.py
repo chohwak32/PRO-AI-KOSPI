@@ -146,8 +146,9 @@ def get_market_snapshot(asof=None, use_demo=False):
     )
 
 
-@st.cache_data(ttl=3600, show_spinner=False, max_entries=500)
+@st.cache_data(ttl=1800, show_spinner=False, max_entries=500)
 def get_history(ticker, asof=None, use_demo=False):
+    """Load at least 25 valid daily bars, trying pykrx then FinanceDataReader."""
     if use_demo:
         seed = int(hashlib.md5(str(ticker).encode()).hexdigest()[:8], 16)
         rng = np.random.default_rng(seed)
@@ -156,23 +157,58 @@ def get_history(ticker, asof=None, use_demo=False):
         close = 20000 * np.cumprod(1 + returns)
         volume = rng.integers(100000, 1800000, len(dates))
         return pd.DataFrame({"date":dates, "close":close, "volume":volume, "trading_value":close*volume})
-    end = asof or datetime.now().strftime("%Y%m%d")
-    start = (datetime.strptime(end,"%Y%m%d") - timedelta(days=230)).strftime("%Y%m%d")
-    try:
-        df = stock.get_market_ohlcv_by_date(start, end, ticker).reset_index()
-        df = df.rename(columns={"날짜":"date","종가":"close","거래량":"volume","거래대금":"trading_value"})
-        if "date" not in df:
-            df = df.rename(columns={df.columns[0]:"date"})
-        result = df[["date","close","volume","trading_value"]].copy()
-        if len(result) >= 25:
-            return result
-    except Exception:
-        pass
-    try:
-        return _fdr_history(ticker, start, end)
-    except Exception:
-        return pd.DataFrame()
 
+    end_date = asof or datetime.now().strftime("%Y%m%d")
+    start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=260)).strftime("%Y%m%d")
+    code = str(ticker).strip().zfill(6)
+    errors = []
+
+    try:
+        raw = stock.get_market_ohlcv_by_date(start_date, end_date, code)
+        if raw is not None and not raw.empty:
+            df = raw.reset_index().rename(columns={
+                "날짜":"date", "종가":"close", "거래량":"volume", "거래대금":"trading_value",
+                "Date":"date", "Close":"close", "Volume":"volume", "Amount":"trading_value",
+            })
+            if "date" not in df.columns:
+                df = df.rename(columns={df.columns[0]:"date"})
+            if "close" in df.columns and "volume" in df.columns:
+                if "trading_value" not in df.columns:
+                    df["trading_value"] = pd.to_numeric(df["close"], errors="coerce") * pd.to_numeric(df["volume"], errors="coerce")
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                for col in ("close", "volume", "trading_value"):
+                    df[col] = pd.to_numeric(df[col], errors="coerce")
+                result = df[["date","close","volume","trading_value"]].dropna(subset=["date","close"])
+                result = result[result["close"] > 0].sort_values("date").reset_index(drop=True)
+                if len(result) >= 25:
+                    return result
+                errors.append("pykrx 과거 데이터 25거래일 미만")
+            else:
+                errors.append("pykrx 응답 필수 컬럼 누락")
+        else:
+            errors.append("pykrx 과거 데이터 응답 비어 있음")
+    except Exception as exc:
+        errors.append("pykrx " + type(exc).__name__ + ": " + str(exc)[:140])
+
+    try:
+        fallback = _fdr_history(code, start_date, end_date)
+        if fallback is not None and not fallback.empty:
+            fallback = fallback.copy()
+            for col in ("close", "volume", "trading_value"):
+                if col in fallback.columns:
+                    fallback[col] = pd.to_numeric(fallback[col], errors="coerce")
+            fallback = fallback.dropna(subset=["date","close"])
+            fallback = fallback[fallback["close"] > 0].sort_values("date").reset_index(drop=True)
+            if len(fallback) >= 25:
+                return fallback[["date","close","volume","trading_value"]]
+            errors.append("FinanceDataReader 과거 데이터 25거래일 미만")
+        else:
+            errors.append("FinanceDataReader 과거 데이터 응답 비어 있음")
+    except Exception as exc:
+        errors.append("FinanceDataReader " + type(exc).__name__ + ": " + str(exc)[:140])
+
+    # Keep the UI diagnostic safe: no credentials are included in provider errors.
+    return pd.DataFrame(columns=["date","close","volume","trading_value"])
 
 @st.cache_data(ttl=10, show_spinner=False)
 def get_live_quotes(tickers):
