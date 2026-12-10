@@ -189,7 +189,7 @@ else:
         st.write("② 이동평균·거래량·RSI·MACD 분석")
         st.write("③ 기술적 점수 산정 및 추천 순위 계산")
         public_research, research_status, research_checked_at = load_public_research(20)
-        st.write("④ 공개 영상 콘텐츠에서 종목 관련 언급 확인")
+        st.write("④ 미국주식 공개 영상 자료 확인")
         ranked,note=load_ranked(asof,count,demo,public_research)
         if not ranked.empty:
             analysis_status.update(label=f"AI 분석 완료 · 추천 후보 {len(ranked)}개 산출", state="complete", expanded=False)
@@ -410,7 +410,7 @@ elif page=="통합 인텔리전스":
         st.info("현재 표시할 공개 콘텐츠가 없습니다. 피드 연결 상태와 공개 여부를 확인해 주세요.")
     st.caption("피드 수집 확인 시각(UTC): " + collected_at)
     with st.expander("콘텐츠 데이터 출처 및 이용 범위"):
-        st.caption("일부 공개 YouTube 채널의 영상 제목·설명만 참고합니다. 콘텐츠 제목·요약은 투자 의견의 사실성을 보증하지 않으며, 영상 전체 발언·자막 및 로그인/유료 자료는 분석하지 않습니다.")
+        st.caption("미국주식 공개 YouTube 채널의 영상 제목·설명만 참고합니다. 콘텐츠 제목·요약은 투자 의견의 사실성을 보증하지 않으며, 영상 전체 발언·자막은 분석하지 않습니다.")
 elif page=="오늘의 추천주 TOP 3":
     st.subheader("오늘의 추천주 TOP 3")
     now_kst = datetime.now(ZoneInfo("Asia/Seoul"))
@@ -471,9 +471,9 @@ elif page=="오늘의 추천주 TOP 3":
         st.write("- 국내 종목·일봉: " + str(note))
         st.write("- 한국투자증권: " + ("현재가 스냅샷 연결" if not live_quotes.empty else "현재가 미연결 또는 데모 모드"))
         st.write("- 에디 미국주식 채널: 공개 YouTube RSS 제목·요약 참고")
-        st.write("- 공개 영상 콘텐츠: 제목·설명에서 종목명이 직접 확인된 경우에 한해 보조 참고 점수에 제한적으로 반영")
+        st.write("- 종목 점수는 이동평균·거래량·RSI·MACD·거래대금 등 기술적 지표만 반영")
         st.write("- KOSPI LAB 및 야간선물: 공식 API·허가된 데이터 연동이 확인되지 않아 현재 점수에 직접 반영하지 않음")
-        st.warning("이 TOP 3는 기술적 지표와 공개 영상 콘텐츠의 종목 관련 언급을 참고한 관심 후보이며 매수 권유가 아닙니다. 영상 제목·설명만 보조 자료로 사용하며 전체 발언·자막·유료 자료는 분석하지 않습니다. RSI 70 이상은 과열 가능성으로 감점합니다. 외국인·기관 수급과 거시경제 항목은 미반영이며, KIS 현재가가 연결되지 않으면 기준 종가를 표시합니다. 손절가·목표가를 임의로 산출하지 않습니다.")
+        st.warning("이 TOP 3는 기술적 지표 기반 관심 후보이며 매수 권유가 아닙니다. 외부 영상 콘텐츠는 종목 점수에 반영하지 않습니다. RSI 70 이상은 과열 가능성으로 감점합니다. 외국인·기관 수급과 거시경제 항목은 미반영이며, KIS 현재가가 연결되지 않으면 기준 종가를 표시합니다. 손절가·목표가를 임의로 산출하지 않습니다.")
 elif page=="커뮤니티 게시판":
     st.markdown("""
     <div class="board-hero">
