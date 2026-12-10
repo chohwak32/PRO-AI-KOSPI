@@ -5,12 +5,9 @@ Google Finance is consumed only through a user-published Google Sheet CSV that
 contains a GOOGLEFINANCE() formula result; no Google Finance page scraping.
 """
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 import pandas as pd
-import requests
 import streamlit as st
 from pykrx import stock
-from .config import _secret
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
@@ -38,25 +35,3 @@ def get_investor_flows(tickers, asof):
         except Exception:
             continue
     return pd.DataFrame(rows)
-
-
-@st.cache_data(ttl=900, show_spinner=False)
-def get_googlefinance_usdkrw():
-    csv_url = str(_secret("GOOGLEFINANCE_CSV_URL", "") or "").strip()
-    if not csv_url:
-        return None
-    if "docs.google.com" not in csv_url and "googleusercontent.com" not in csv_url:
-        raise ValueError("GOOGLEFINANCE_CSV_URL은 Google Sheets 게시 CSV 주소여야 합니다.")
-    response = requests.get(csv_url, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
-    response.raise_for_status()
-    from io import StringIO
-    frame = pd.read_csv(StringIO(response.text))
-    if frame.empty:
-        return None
-    candidates = [c for c in frame.columns if str(c).strip().lower() in {"usdkrw", "환율", "rate", "price"}]
-    if not candidates:
-        candidates = [frame.columns[-1]]
-    values = pd.to_numeric(frame[candidates[0]].astype(str).str.replace(",", ""), errors="coerce").dropna()
-    if values.empty:
-        return None
-    return {"rate": float(values.iloc[-1]), "fetched_at": datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST")}
