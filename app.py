@@ -46,8 +46,8 @@ def mts_style(frame, change_col, price_cols=()):
     rank_col = "순위" if "순위" in display_frame.columns else ("rank" if "rank" in display_frame.columns else None)
     if rank_col:
         ranks = pd.to_numeric(display_frame[rank_col], errors="coerce")
-        hidden_cols = [col for col in display_frame.columns if col not in {"순위", "rank"}]
-        display_frame.loc[ranks.le(3), hidden_cols] = ""
+        # Ranks 1-3 are exclusive to the dedicated TOP 3 page.
+        display_frame = display_frame.loc[ranks.ge(4)].copy()
     def paint_row(row):
         try:
             change = float(row.get(change_col, 0) or 0)
@@ -619,10 +619,13 @@ elif page=="오늘의 발견":
         st.dataframe(mts_style(display,"등락률(%)",[]),use_container_width=True,hide_index=True)
     st.subheader("관심 점수 분포 · 4~10위")
     visible_chart = top[top["rank"] >= 4]
-    st.bar_chart(visible_chart.set_index("name")["score"])
-    first=visible_chart.iloc[0]
-    share="PICKSTOCK AI 오늘의 발견\n"+str(first["name"])+" ("+str(first["ticker"])+")\nAI 스크리닝 점수 "+str(round(first["score"],1))+"/100 · "+str(first["signal"])+"\n기술적 지표 기반 참고 정보이며 투자 권유가 아닙니다."
-    st.text_area("SNS 공유 문구",share,height=110)
+    if not visible_chart.empty:
+        st.bar_chart(visible_chart.set_index("name")["score"])
+        first=visible_chart.iloc[0]
+        share="PICKSTOCK AI 오늘의 발견\n"+str(first["name"])+" ("+str(first["ticker"])+")\nAI 스크리닝 점수 "+str(round(first["score"],1))+"/100 · "+str(first["signal"])+"\n기술적 지표 기반 참고 정보이며 투자 권유가 아닙니다."
+        st.text_area("SNS 공유 문구",share,height=110)
+    else:
+        st.info("현재 표시할 4~10위 종목이 없습니다.")
 elif page=="AI 종목 랭킹":
     q=st.text_input("종목명 또는 종목코드 검색")
     market=st.selectbox("시장",["전체","KOSPI","KOSDAQ"])
