@@ -270,6 +270,8 @@ if not ranked.empty and not demo:
                 return 0.0
             ranked["수급 점수 조정"] = ranked.apply(_flow_adjust, axis=1)
             ranked["score"] = (pd.to_numeric(ranked["score"], errors="coerce") + ranked["수급 점수 조정"]).clip(0, 100).round(1)
+            ranked = ranked.sort_values("score", ascending=False).reset_index(drop=True)
+            ranked["rank"] = range(1, len(ranked) + 1)
     except Exception:
         pass
 
