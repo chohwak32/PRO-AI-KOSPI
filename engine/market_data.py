@@ -98,15 +98,8 @@ def get_market_snapshot(asof=None, use_demo=False):
     if use_demo:
         return _demo_snapshot(), "데모 데이터(가상 종목·가격)"
     settings = get_settings()
-    if not settings.get("krx_ready"):
-        try:
-            fallback, note = _fdr_snapshot(asof)
-            return fallback, note + " · KRX 로그인 미설정으로 자동 전환"
-        except Exception as exc:
-            return pd.DataFrame(), (
-                "KRX 로그인 정보가 없고 대체 데이터도 조회하지 못했습니다. "
-                f"대체 데이터 오류: {type(exc).__name__}: {str(exc)[:220]}"
-            )
+    # Try the public pykrx daily market-data endpoint first. KRX_ID/KRX_PW
+    # are not required for this path; fall back only if the endpoint fails.
 
     errors = []
     date = asof or datetime.now().strftime("%Y%m%d")
