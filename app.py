@@ -191,8 +191,15 @@ public_info_pages = {"서비스 안내", "투자 학습 가이드", "개인정�
 if page == "커뮤니티 게시판" or page in public_info_pages:
     ranked, note = pd.DataFrame(), "공개 안내 콘텐츠"
 else:
-    with st.spinner("시장 데이터를 수집하고 분석하고 있습니다..."):
+    with st.status("🤖 AI가 시장 데이터를 검색하고 추천 후보를 분석하고 있습니다...", expanded=True) as analysis_status:
+        st.write("① 시장 데이터 수집")
+        st.write("② 이동평균·거래량·RSI·MACD 분석")
+        st.write("③ 기술적 점수 산정 및 추천 순위 계산")
         ranked,note=load_ranked(asof,count,demo)
+        if not ranked.empty:
+            analysis_status.update(label=f"AI 분석 완료 · 추천 후보 {len(ranked)}개 산출", state="complete", expanded=False)
+        else:
+            analysis_status.update(label="AI 분석을 완료하지 못했습니다", state="error", expanded=True)
     if ranked.empty:
         st.error("분석 데이터를 불러오지 못했습니다. 데모 데이터를 켜거나 데이터 연결을 확인해 주세요.")
         st.error(note)
@@ -204,10 +211,12 @@ top=ranked.head(10).copy()
 
 live_quotes = pd.DataFrame()
 live_quote_error = ""
-if settings["kis_ready"] and not demo and not ranked.empty:
+quote_limit = 3 if page == "오늘의 추천주 TOP 3" else (10 if page == "통합 인텔리전스" else 0)
+if settings["kis_ready"] and not demo and not ranked.empty and quote_limit > 0:
     try:
-        # Quote snapshots are fetched for the visible analysis universe and cached for 10 seconds.
-        live_quotes = get_live_quotes(tuple(ranked.head(count)["ticker"].astype(str).tolist()))
+        # Fetch live quotes only for the small number of cards that display them.
+        # The full ranking table uses cached KRX daily prices to avoid dozens of serial API calls.
+        live_quotes = get_live_quotes(tuple(ranked.head(quote_limit)["ticker"].astype(str).tolist()))
         if not live_quotes.empty:
             ranked = ranked.merge(live_quotes, on="ticker", how="left")
             top = ranked.head(10).copy()
@@ -226,12 +235,11 @@ if page != "커뮤니티 게시판":
         st.warning("데모 모드: 표시되는 종목 가격 및 분석 데이터는 가상 데이터입니다. 실제 시장 데이터나 투자 추천이 아닙니다.")
     else:
         st.caption("데이터 기준: " + str(note) + " · 화면 생성: " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
-    if page != "커뮤니티 게시판":
+    if page in {"통합 인텔리전스", "오늘의 추천주 TOP 3"}:
         if not settings["kis_ready"]:
-            st.warning("실시간 현재가 미연결: Streamlit Cloud Secrets에 KIS_APP_KEY와 KIS_APP_SECRET을 확인해 주세요.")
+            st.warning("실시간 현재가 미연결: 화면에는 KRX 기준 종가를 표시합니다.")
         elif live_quotes.empty:
-            st.error("한국투자증권 현재가를 가져오지 못했습니다: " + (live_quote_error or "API 응답에 현재가 데이터가 없습니다."))
-            st.caption("KIS_ENV가 실전/모의투자 키와 일치하는지, API 신청 및 시세 조회 권한을 확인해 주세요.")
+            st.caption("현재가 조회가 생략되었거나 연결되지 않았습니다. KRX 기준 종가로 분석 결과를 표시합니다.")
         else:
             st.success(f"한국투자증권 시세 연결 정상 · {len(live_quotes)}개 종목 조회")
             if live_quotes.attrs.get("errors"):
