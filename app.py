@@ -142,7 +142,7 @@ with st.sidebar:
         pages.insert(0, "관리자")
     page=st.radio("메뉴",pages)
     st.divider()
-    demo=st.toggle("데모 데이터 사용",value=not settings["kis_ready"],help="데모 데이터는 실제 시세가 아닌 가상 예시입니다.")
+    demo=st.toggle("데모 데이터 사용",value=False,help="켜면 실제 데이터 대신 가상 예시를 사용합니다. 실제 데이터 조회가 기본값입니다.")
     count=st.select_slider("분석 범위",options=[20,30,50,80,120],value=30)
     if settings["kis_ready"] and not demo:
         st.success("한국투자증권 API 키 설정 확인")
@@ -152,14 +152,7 @@ with st.sidebar:
             st.rerun()
     elif not settings["kis_ready"]:
         st.warning("KIS 실시간 시세 API 미설정")
-    if settings.get("krx_ready"):
-        st.success("KRX 로그인 정보 설정 확인")
-    else:
-        st.warning("KRX_ID / KRX_PW 미설정: 실제 종목 분석 데이터를 불러오려면 KRX 회원 로그인 정보가 필요합니다.")
-        with st.expander("KRX 데이터 연결 설정 방법"):
-            st.markdown("1. [KRX 정보데이터시스템](https://data.krx.co.kr)에 회원가입합니다.\n2. Streamlit Cloud → 앱 → Settings → Secrets에 아래 두 항목을 추가합니다.\n3. 저장 후 앱을 재부팅합니다.")
-            st.code('KRX_ID = "KRX_로그인_ID"\nKRX_PW = "KRX_로그인_비밀번호"', language="toml")
-            st.caption("KRX 비밀번호는 GitHub 코드나 채팅에 입력하지 말고 Streamlit Secrets에만 저장하세요.")
+    st.info("KRX 일별 데이터는 공개 조회 경로를 먼저 사용하고, 실패하면 FinanceDataReader 대체 시세를 조회합니다. 기본 조회에 KRX 로그인 비밀번호는 필요하지 않습니다.")
     if st.button("데이터 다시 분석",use_container_width=True):
         st.cache_data.clear()
         st.rerun()
