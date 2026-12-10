@@ -172,14 +172,14 @@ if page != "커뮤니티 게시판":
     st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>5·20·60·120일 이동평균, 거래량, RSI, MACD, 거래대금을 종합해 관심 종목을 스크리닝합니다.<br>외국인·기관 수급과 금리·환율 등 거시지표는 검증된 데이터 연결 전까지 점수에 포함하지 않습니다. 점수는 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
 
 @st.cache_data(ttl=300,show_spinner=False)
-def load_ranked(asof,max_symbols,use_demo):
+def load_ranked(asof,max_symbols,use_demo,research_entries):
     snap,note=get_market_snapshot(asof=asof,use_demo=use_demo)
     if snap.empty:return pd.DataFrame(),note
     rows=[]
     for _,item in snap.head(max_symbols).iterrows():
         hist=get_history(str(item["ticker"]),asof=asof,use_demo=use_demo)
         if hist is not None and not hist.empty:
-            try: rows.append(rank_stocks(item,hist))
+            try: rows.append(rank_stocks(item,hist,research_entries=research_entries))
             except (ValueError,KeyError,TypeError): pass
     if not rows:return pd.DataFrame(),note
     result=pd.DataFrame(rows).sort_values("score",ascending=False).reset_index(drop=True)
@@ -195,7 +195,9 @@ else:
         st.write("① 시장 데이터 수집")
         st.write("② 이동평균·거래량·RSI·MACD 분석")
         st.write("③ 기술적 점수 산정 및 추천 순위 계산")
-        ranked,note=load_ranked(asof,count,demo)
+        public_research, research_status, research_checked_at = load_public_research(20)
+        st.write("④ 삼프로TV 공개 방송 제목·설명에서 종목 직접 언급 확인")
+        ranked,note=load_ranked(asof,count,demo,public_research)
         if not ranked.empty:
             analysis_status.update(label=f"AI 분석 완료 · 추천 후보 {len(ranked)}개 산출", state="complete", expanded=False)
         else:
@@ -471,9 +473,10 @@ elif page=="오늘의 추천주 TOP 3":
         st.markdown("#### 추천에 반영된 자료")
         st.write("- 국내 종목·일봉: " + str(note))
         st.write("- 한국투자증권: " + ("현재가 스냅샷 연결" if not live_quotes.empty else "현재가 미연결 또는 데모 모드"))
-        st.write("- 에디 미국주식 채널: 통합 인텔리전스의 공개 YouTube RSS 제목·요약 참고")
+        st.write("- 에디 미국주식 채널: 공개 YouTube RSS 제목·요약 참고")
+        st.write("- 삼프로TV: 공식 공개 YouTube RSS의 영상 제목·설명에서 종목명이 직접 확인된 경우에만 점수의 최대 15% 반영")
         st.write("- KOSPI LAB 및 야간선물: 공식 API·허가된 데이터 연동이 확인되지 않아 현재 점수에 직접 반영하지 않음")
-        st.warning("이 TOP 3는 기술적 지표 기반 관심 후보이며 매수 권유가 아닙니다. RSI 70 이상은 과열 가능성으로 감점합니다. 외국인·기관 수급과 거시경제 항목은 미반영이며, KIS 현재가가 연결되지 않으면 기준 종가를 표시합니다. 손절가·목표가를 임의로 산출하지 않습니다.")
+        st.warning("이 TOP 3는 기술적 지표와 삼프로TV 공개 영상의 종목 직접 언급을 참고한 관심 후보이며 매수 권유가 아닙니다. 방송 제목·설명만 사용하며 전체 발언·자막·유료 자료는 분석하지 않습니다. RSI 70 이상은 과열 가능성으로 감점합니다. 외국인·기관 수급과 거시경제 항목은 미반영이며, KIS 현재가가 연결되지 않으면 기준 종가를 표시합니다. 손절가·목표가를 임의로 산출하지 않습니다.")
 elif page=="커뮤니티 게시판":
     st.markdown("""
     <div class="board-hero">
