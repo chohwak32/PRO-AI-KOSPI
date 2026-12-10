@@ -34,7 +34,7 @@ def rank_stocks(snapshot_row, history):
         for a, b in ((ma5, ma20), (ma20, ma60), (ma60, ma120))
         if pd.notna(a) and pd.notna(b)
     )
-    trend_score = min(25.0, above_count * 3.5 + bullish_pairs * 3.0)
+    trend_score = min(25.0, above_count * 4.0 + bullish_pairs * 3.0)
 
     avg_vol = h["volume"].tail(20).mean()
     vol_ratio = float(last["volume"] / avg_vol) if pd.notna(avg_vol) and avg_vol > 0 else 1.0
