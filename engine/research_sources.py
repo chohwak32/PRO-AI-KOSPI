@@ -78,5 +78,16 @@ def load_public_research(limit=12):
     except Exception as exc:
         status.append("유튜브: 공개 피드 확인 실패 (" + str(exc)[:160] + ")")
 
+    # 3PROTV feed URL is configurable because the public app site does not
+    # guarantee a stable, openly documented RSS endpoint.
+    threepro_feed = str(_secret("THREEPROTV_RSS_URL", "")).strip()
+    if threepro_feed:
+        try:
+            results.extend(_parse_feed(threepro_feed, "삼프로TV", limit))
+            status.append("삼프로TV: 설정한 공개 RSS 피드 연결")
+        except Exception as exc:
+            status.append("삼프로TV: RSS 수집 실패 (" + str(exc)[:160] + ")")
+    else:
+        status.append("삼프로TV: 공개 RSS 주소 미설정. 앱 내 로그인/유료 콘텐츠는 자동 수집하지 않음")
 
     return results, status, datetime.now(timezone.utc).isoformat()
