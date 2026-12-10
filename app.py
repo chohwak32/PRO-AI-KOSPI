@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import altair as alt
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from engine.market_data import get_market_snapshot, get_history, get_live_quotes
@@ -618,9 +619,25 @@ elif page=="오늘의 발견":
         display=top[["rank","name","ticker","market","score","signal","change_pct","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","score":"AI 점수","signal":"신호","change_pct":"등락률(%)","reason":"분석 근거"})
         st.dataframe(mts_style(display,"등락률(%)",[]),use_container_width=True,hide_index=True)
     st.subheader("관심 점수 분포 · 4~10위")
-    visible_chart = top[pd.to_numeric(top["rank"], errors="coerce").between(4, 10)].sort_values("rank", ascending=True).copy()
+    visible_chart = top.copy()
+    visible_chart["_rank_num"] = pd.to_numeric(visible_chart["rank"], errors="coerce")
+    visible_chart = visible_chart[visible_chart["_rank_num"].between(4, 10)].sort_values("_rank_num", ascending=True).copy()
     if not visible_chart.empty:
-        st.bar_chart(visible_chart.set_index("name")["score"])
+        # Use an explicit categorical sort so chart rendering cannot reorder bars alphabetically.
+        visible_chart["_rank_label"] = visible_chart.apply(
+            lambda row: f'{int(row["_rank_num"])}위 {row["name"]}', axis=1
+        )
+        rank_order = visible_chart["_rank_label"].tolist()
+        chart = alt.Chart(visible_chart).mark_bar().encode(
+            x=alt.X("_rank_label:N", sort=rank_order, title="순위 · 종목"),
+            y=alt.Y("score:Q", title="AI 점수"),
+            tooltip=[
+                alt.Tooltip("_rank_num:Q", title="순위", format=".0f"),
+                alt.Tooltip("name:N", title="종목"),
+                alt.Tooltip("score:Q", title="AI 점수", format=".1f"),
+            ],
+        ).properties(height=340)
+        st.altair_chart(chart, use_container_width=True)
         first=visible_chart.iloc[0]
         share="PICKSTOCK AI 오늘의 발견\n"+str(first["name"])+" ("+str(first["ticker"])+")\nAI 스크리닝 점수 "+str(round(first["score"],1))+"/100 · "+str(first["signal"])+"\n기술적 지표 기반 참고 정보이며 투자 권유가 아닙니다."
         st.text_area("SNS 공유 문구",share,height=110)
