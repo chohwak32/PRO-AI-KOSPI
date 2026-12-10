@@ -41,7 +41,8 @@ init_db()
 
 def mts_style(frame, change_col, price_cols=()):
     """Hide all non-rank values for ranks 1-3 in tables outside the TOP 3 page."""
-    display_frame = frame.copy()
+    # Use object dtype so hidden empty strings never collide with numeric columns.
+    display_frame = frame.copy().astype(object)
     rank_col = "순위" if "순위" in display_frame.columns else ("rank" if "rank" in display_frame.columns else None)
     if rank_col:
         ranks = pd.to_numeric(display_frame[rank_col], errors="coerce")
@@ -59,7 +60,11 @@ def mts_style(frame, change_col, price_cols=()):
         ]
     styled = display_frame.style.apply(paint_row, axis=1)
     price_labels = {"현재가", "전일 대비", "KRX 종가", "종가", "시가", "고가", "저가", "live_price", "live_change", "close", "open", "high", "low"}
-    formats = {col: "{:,.0f}" for col in display_frame.columns if col in price_labels}
+    # A callable formatter safely handles both numeric values and masked empty cells.
+    formats = {
+        col: (lambda value: "" if value == "" or pd.isna(value) else f"{float(value):,.0f}")
+        for col in display_frame.columns if col in price_labels
+    }
     if formats:
         styled = styled.format(formats, na_rep="-")
     return styled
@@ -194,7 +199,8 @@ else:
         st.error(note)
         st.stop()
 
-save_recommendations(ranked.head(10))
+if not ranked.empty:
+    save_recommendations(ranked.head(10))
 top=ranked.head(10).copy()
 
 live_quotes = pd.DataFrame()
