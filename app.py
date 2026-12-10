@@ -188,38 +188,8 @@ elif user is None and page not in public_pages:
     st.info("왼쪽 메뉴의 로그인 탭에서 로그인하거나 회원가입해 주세요.")
     st.stop()
 
-if page == "수급·환율 분석":
-    st.subheader("외국인·기관 수급 및 원/달러 환율")
-    st.caption("수급은 KRX 기반 최근 확정 일별 데이터이며 장중 실시간 추정치가 아닙니다. 환율은 Google Sheets에 입력한 GOOGLEFINANCE 결과를 읽습니다.")
-    try:
-        flow_board = get_investor_flows(tuple(analysis_universe.head(30)["ticker"].astype(str).tolist()), asof)
-    except Exception as exc:
-        flow_board = pd.DataFrame()
-        st.warning("투자자 수급을 조회하지 못했습니다: " + str(exc)[:220])
-    try:
-        fx = get_googlefinance_usdkrw()
-    except Exception as exc:
-        fx = None
-        st.warning("Google Finance 환율 조회 오류: " + str(exc)[:180])
-    c1, c2, c3 = st.columns(3)
-    if not flow_board.empty:
-        c1.metric("외국인 순매수 · 최근 5거래일", f'{flow_board["외국인 5일 순매수"].sum()/100000000:,.1f}억원')
-        c2.metric("기관 순매수 · 최근 5거래일", f'{flow_board["기관 5일 순매수"].sum()/100000000:,.1f}억원')
-        st.dataframe(flow_board, use_container_width=True, hide_index=True)
-    else:
-        c1.metric("외국인 순매수", "데이터 없음")
-        c2.metric("기관 순매수", "데이터 없음")
-        st.warning("KRX에서 조회된 수급 데이터가 없습니다. 장중 실시간 추정 수급은 별도 데이터 공급 계약이 필요합니다.")
-    if fx and fx.get("rate"):
-        c3.metric("USD/KRW · Google Finance", f'{fx["rate"]:,.2f}원')
-        st.caption("Google Sheets GOOGLEFINANCE 기반 · 조회 " + fx.get("fetched_at", "시각 미상"))
-    else:
-        c3.metric("USD/KRW", "연결 필요")
-        st.info('Google Sheets에서 =GOOGLEFINANCE("CURRENCY:USDKRW") 를 입력하고 CSV로 웹 게시한 뒤, 게시 CSV URL을 Streamlit Secrets의 GOOGLEFINANCE_CSV_URL에 등록하세요.')
-    st.caption("종목 랭킹에는 최근 5거래일 외국인·기관 순매수 방향을 최대 ±2점의 보조 점수로 반영합니다. 장중 실시간 추정치가 아니며, 성과 검증 전의 초기 가중치입니다.")
-
 if page != "커뮤니티 게시판":
-    st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>5·20·60·120일 이동평균, 거래량, RSI, MACD, 거래대금을 종합해 관심 종목을 스크리닝합니다.<br>외국인·기관 수급과 금리·환율 등 거시지표는 검증된 데이터 연결 전까지 점수에 포함하지 않습니다. 점수는 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
+    st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>5·20·60·120일 이동평균, 거래량, RSI, MACD, 거래대금을 종합해 관심 종목을 스크리닝합니다.<br>외국인·기관의 최근 확정 수급을 보조 점수에 제한 반영하며, 환율은 별도 대시보드에서 확인할 수 있습니다. 점수는 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
 
 @st.cache_data(ttl=300,show_spinner=False)
 def load_ranked(asof,max_symbols,use_demo):
@@ -292,6 +262,37 @@ if settings["kis_ready"] and not demo and not ranked.empty:
         live_quote_error = str(exc)
 # Keep the full universe for market-wide calculations, but restrict visible stock rows.
 analysis_universe = ranked.copy()
+
+if page == "수급·환율 분석":
+    st.subheader("외국인·기관 수급 및 원/달러 환율")
+    st.caption("수급은 KRX 기반 최근 확정 일별 데이터이며 장중 실시간 추정치가 아닙니다. 환율은 Google Sheets에 입력한 GOOGLEFINANCE 결과를 읽습니다.")
+    try:
+        flow_board = get_investor_flows(tuple(analysis_universe.head(30)["ticker"].astype(str).tolist()), asof)
+    except Exception as exc:
+        flow_board = pd.DataFrame()
+        st.warning("투자자 수급을 조회하지 못했습니다: " + str(exc)[:220])
+    try:
+        fx = get_googlefinance_usdkrw()
+    except Exception as exc:
+        fx = None
+        st.warning("Google Finance 환율 조회 오류: " + str(exc)[:180])
+    c1, c2, c3 = st.columns(3)
+    if not flow_board.empty:
+        c1.metric("외국인 순매수 · 최근 5거래일", f'{flow_board["외국인 5일 순매수"].sum()/100000000:,.1f}억원')
+        c2.metric("기관 순매수 · 최근 5거래일", f'{flow_board["기관 5일 순매수"].sum()/100000000:,.1f}억원')
+        st.dataframe(flow_board, use_container_width=True, hide_index=True)
+    else:
+        c1.metric("외국인 순매수", "데이터 없음")
+        c2.metric("기관 순매수", "데이터 없음")
+        st.warning("KRX에서 조회된 수급 데이터가 없습니다. 장중 실시간 추정 수급은 별도 데이터 공급 계약이 필요합니다.")
+    if fx and fx.get("rate"):
+        c3.metric("USD/KRW · Google Finance", f'{fx["rate"]:,.2f}원')
+        st.caption("Google Sheets GOOGLEFINANCE 기반 · 조회 " + fx.get("fetched_at", "시각 미상"))
+    else:
+        c3.metric("USD/KRW", "연결 필요")
+        st.info('Google Sheets에서 =GOOGLEFINANCE("CURRENCY:USDKRW") 를 입력하고 CSV로 웹 게시한 뒤, 게시 CSV URL을 Streamlit Secrets의 GOOGLEFINANCE_CSV_URL에 등록하세요.')
+    st.caption("종목 랭킹에는 최근 5거래일 외국인·기관 순매수 방향을 최대 ±2점의 보조 점수로 반영합니다. 장중 실시간 추정치가 아니며, 성과 검증 전의 초기 가중치입니다.")
+
 if page != "커뮤니티 게시판" and not ranked.empty and "rank" in ranked.columns:
     ranked = ranked[pd.to_numeric(ranked["rank"], errors="coerce") <= 10].copy()
 top = ranked.head(10).copy()
