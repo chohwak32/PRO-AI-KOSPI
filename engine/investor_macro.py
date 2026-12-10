@@ -1,9 +1,4 @@
-"""Investor-flow and Google Finance FX ingestion.
-
-KRX investor flow here is confirmed daily data from pykrx, not an intraday feed.
-Google Finance is consumed only through a user-published Google Sheet CSV that
-contains a GOOGLEFINANCE() formula result; no Google Finance page scraping.
-"""
+"""Investor-flow ingestion. KRX data is confirmed daily data, not an intraday feed."""
 from datetime import datetime, timedelta
 import pandas as pd
 import streamlit as st
