@@ -167,16 +167,32 @@ if page != "커뮤니티 게시판":
 @st.cache_data(ttl=300,show_spinner=False)
 def load_ranked(asof,max_symbols,use_demo,research_entries):
     snap,note=get_market_snapshot(asof=asof,use_demo=use_demo)
-    if snap.empty:return pd.DataFrame(),note
+    if snap is None or snap.empty:
+        return pd.DataFrame(), str(note) + " · 시장 종목 스냅샷이 비어 있습니다."
     rows=[]
+    history_failures=[]
+    scoring_failures=[]
     for _,item in snap.head(max_symbols).iterrows():
-        hist=get_history(str(item["ticker"]),asof=asof,use_demo=use_demo)
-        if hist is not None and not hist.empty:
-            try: rows.append(rank_stocks(item,hist,research_entries=research_entries))
-            except (ValueError,KeyError,TypeError): pass
-    if not rows:return pd.DataFrame(),note
+        ticker=str(item.get("ticker",""))
+        try:
+            hist=get_history(ticker,asof=asof,use_demo=use_demo)
+            if hist is None or hist.empty or len(hist)<25:
+                history_failures.append(ticker + ": 과거 시세 25거래일 미만")
+                continue
+            rows.append(rank_stocks(item,hist,research_entries=research_entries))
+        except Exception as exc:
+            scoring_failures.append(ticker + ": " + type(exc).__name__ + " " + str(exc)[:100])
+    if not rows:
+        details=[]
+        if history_failures:
+            details.append("과거 시세 실패 " + str(len(history_failures)) + "개 (" + ", ".join(history_failures[:3]) + ")")
+        if scoring_failures:
+            details.append("점수 계산 실패 " + str(len(scoring_failures)) + "개 (" + " | ".join(scoring_failures[:2]) + ")")
+        return pd.DataFrame(), str(note) + (" · " + " · ".join(details) if details else " · 분석 가능한 종목이 없습니다.")
     result=pd.DataFrame(rows).sort_values("score",ascending=False).reset_index(drop=True)
     result.insert(0,"rank",range(1,len(result)+1))
+    if history_failures:
+        note = str(note) + f" · 과거 시세 미확보 {len(history_failures)}개 종목 제외"
     return result,note
 
 asof=datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d")
