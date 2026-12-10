@@ -40,32 +40,29 @@ settings=get_settings()
 init_db()
 
 def mts_style(frame, change_col, price_cols=()):
-    """Color market moves and mosaic ranks 1-3 in displayed stock tables."""
+    """Hide all non-rank values for ranks 1-3 in tables outside the TOP 3 page."""
+    display_frame = frame.copy()
+    rank_col = "순위" if "순위" in display_frame.columns else ("rank" if "rank" in display_frame.columns else None)
+    if rank_col:
+        ranks = pd.to_numeric(display_frame[rank_col], errors="coerce")
+        hidden_cols = [col for col in display_frame.columns if col not in {"순위", "rank"}]
+        display_frame.loc[ranks.le(3), hidden_cols] = ""
     def paint_row(row):
         try:
             change = float(row.get(change_col, 0) or 0)
         except (TypeError, ValueError):
             change = 0
-        try:
-            rank = int(row.get("순위", row.get("rank", 99)))
-        except (TypeError, ValueError):
-            rank = 99
         color = "#ff5252" if change > 0 else ("#4f9bff" if change < 0 else "#c5ccd6")
-        styles = []
-        for col in row.index:
-            style = f"color: {color}; font-weight: 700;" if col in price_cols or col == change_col else ""
-            if rank <= 3 and col not in {"순위", "rank"}:
-                style += " filter: blur(8px); opacity: 0.35; user-select: none;"
-            styles.append(style)
-        return styles
-    styled = frame.style.apply(paint_row, axis=1)
-    # Display stock price columns as whole won amounts (no decimal places).
+        return [
+            f"color: {color}; font-weight: 700;" if col in price_cols or col == change_col else ""
+            for col in row.index
+        ]
+    styled = display_frame.style.apply(paint_row, axis=1)
     price_labels = {"현재가", "전일 대비", "KRX 종가", "종가", "시가", "고가", "저가", "live_price", "live_change", "close", "open", "high", "low"}
-    formats = {col: "{:,.0f}" for col in frame.columns if col in price_labels}
+    formats = {col: "{:,.0f}" for col in display_frame.columns if col in price_labels}
     if formats:
         styled = styled.format(formats, na_rep="-")
     return styled
-
 
 # Supabase email/password authentication
 auth_client = get_supabase_client()
@@ -223,7 +220,6 @@ if page != "커뮤니티 게시판":
     else:
         st.caption("데이터 기준: " + str(note) + " · 화면 생성: " + datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S KST"))
     if page != "커뮤니티 게시판":
-        st.info("AI 순위 1~10위를 표시합니다. 1~3위는 모자이크 처리되어 있으며, 4~10위는 종목 정보가 표시됩니다.")
         if not settings["kis_ready"]:
             st.warning("실시간 현재가 미연결: Streamlit Cloud Secrets에 KIS_APP_KEY와 KIS_APP_SECRET을 확인해 주세요.")
         elif live_quotes.empty:
@@ -608,7 +604,7 @@ elif page=="오늘의 발견":
     b.metric("표시 후보",str(len(top))+"개")
     c.metric("TOP 10 평균 점수",f"{top.score.mean():.1f}점")
     d.metric("상승 종목 비중",f"{analysis_universe.change_pct.gt(0).mean()*100:.0f}%")
-    st.subheader("오늘의 AI 발견 TOP 10 · 1~3위 모자이크")
+    st.subheader("오늘의 AI 발견 TOP 10")
     if "live_price" in top.columns and top["live_price"].notna().any():
         display=top[["rank","name","ticker","market","live_price","live_change_pct","score","signal","reason"]].rename(columns={"rank":"순위","name":"종목","ticker":"코드","market":"시장","live_price":"현재가","live_change_pct":"등락률(%)","score":"AI 점수","signal":"신호","reason":"분석 근거"})
         st.dataframe(mts_style(display,"등락률(%)",["현재가"]),use_container_width=True,hide_index=True)
