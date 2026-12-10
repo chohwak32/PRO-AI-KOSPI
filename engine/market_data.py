@@ -93,6 +93,7 @@ def _fdr_history(ticker, start, end):
     return frame[["date", "close", "volume", "trading_value"]].dropna(subset=["date", "close"]).reset_index(drop=True)
 
 
+@st.cache_data(ttl=300, show_spinner=False, max_entries=16)
 def get_market_snapshot(asof=None, use_demo=False):
     if use_demo:
         return _demo_snapshot(), "데모 데이터(가상 종목·가격)"
@@ -152,6 +153,7 @@ def get_market_snapshot(asof=None, use_demo=False):
     )
 
 
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=500)
 def get_history(ticker, asof=None, use_demo=False):
     if use_demo:
         seed = int(hashlib.md5(str(ticker).encode()).hexdigest()[:8], 16)
