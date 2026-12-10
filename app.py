@@ -172,7 +172,7 @@ elif auth_client is None:
     st.info("회원가입·로그인 기능은 Supabase 연결 후 활성화됩니다. 현재는 공개 미리보기 모드.")
 
 if page != "커뮤니티 게시판":
-    st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>한국 주식시장의 데이터와 기술적 지표를 분석해 관심 종목을 탐색합니다.<br>점수는 정보 탐색을 돕는 스크리닝 지표이며 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
+    st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>5·20·60·120일 이동평균, 거래량, RSI, MACD, 거래대금을 종합해 관심 종목을 스크리닝합니다.<br>외국인·기관 수급과 금리·환율 등 거시지표는 검증된 데이터 연결 전까지 점수에 포함하지 않습니다. 점수는 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
 
 @st.cache_data(ttl=300,show_spinner=False)
 def load_ranked(asof,max_symbols,use_demo):
@@ -436,7 +436,8 @@ elif page=="오늘의 추천주 TOP 3":
                 live_quotes[["ticker", "live_price", "live_change_pct"]],
                 on="ticker", how="left"
             )
-        st.caption("추천 기준: 기술적 스크리닝 점수 순 · KRX 또는 대체 일봉 데이터 + RSI·MACD·이동평균·거래량·거래대금")
+        st.caption("추천 기준: 5·20·60·120일 이동평균(25점) · 거래량(15점) · RSI(10점) · MACD(15점) · 거래대금(5점)을 100점으로 환산한 기술적 스크리닝")
+        st.info("외국인·기관 순매수와 기준금리·환율·물가·PMI 데이터는 현재 앱에 검증 가능한 종목별/시점별 원천 데이터가 연결되어 있지 않아 점수에서 제외했습니다. 해당 항목을 임의의 값으로 채우지 않습니다.")
         cards = st.columns(3)
         for idx, (_, item) in enumerate(picks.iterrows()):
             with cards[idx % 3]:
@@ -452,17 +453,19 @@ elif page=="오늘의 추천주 TOP 3":
                 st.write("**선정 근거**")
                 st.write(str(item["reason"]))
                 st.caption(
+                    f"이평: {item.get('ma_alignment', '확인 불가')} · "
                     f"거래량 {float(item['volume_ratio']):.2f}배 · "
                     f"RSI {float(item['rsi_value']):.1f} · "
-                    f"거래대금 {float(item['trading_value']) / 100000000:,.1f}억원"
+                    f"{item.get('macd_signal', 'MACD 확인 불가')}"
                 )
+                st.caption(f"거래대금 {float(item['trading_value']) / 100000000:,.1f}억원 · 수급/거시 점수 미반영")
         st.divider()
         st.markdown("#### 추천에 반영된 자료")
         st.write("- 국내 종목·일봉: " + str(note))
         st.write("- 한국투자증권: " + ("현재가 스냅샷 연결" if not live_quotes.empty else "현재가 미연결 또는 데모 모드"))
         st.write("- 에디 미국주식 채널: 통합 인텔리전스의 공개 YouTube RSS 제목·요약 참고")
         st.write("- KOSPI LAB 및 야간선물: 공식 API·허가된 데이터 연동이 확인되지 않아 현재 점수에 직접 반영하지 않음")
-        st.warning("이 TOP 3는 기술적 지표 기반 관심 후보이며 매수 권유가 아닙니다. KIS 현재가가 연결되지 않으면 기준 종가를 표시합니다. 손절가·목표가를 임의로 산출하지 않습니다.")
+        st.warning("이 TOP 3는 기술적 지표 기반 관심 후보이며 매수 권유가 아닙니다. RSI 70 이상은 과열 가능성으로 감점합니다. 외국인·기관 수급과 거시경제 항목은 미반영이며, KIS 현재가가 연결되지 않으면 기준 종가를 표시합니다. 손절가·목표가를 임의로 산출하지 않습니다.")
 elif page=="커뮤니티 게시판":
     st.markdown("""
     <div class="board-hero">
