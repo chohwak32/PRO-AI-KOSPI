@@ -137,7 +137,7 @@ with st.sidebar:
 with st.sidebar:
     st.markdown("## ✦ PICKSTOCK AI")
     st.caption("KOREA STOCK INTELLIGENCE")
-    pages=["서비스 안내","투자 학습 가이드","개인정보처리방침","이용약관","투자위험고지","문의 및 운영정보","오늘의 발견","오늘의 추천주 TOP 3","커뮤니티 게시판","통합 인텔리전스","AI 종목 랭킹","종목 딥다이브","추천 성과"]
+    pages=["통합 인텔리전스","오늘의 추천주 TOP 3","오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","커뮤니티 게시판","문의 및 운영정보","이용약관","서비스 안내","투자 학습 가이드","개인정보처리방침","투자위험고지"]
     if is_admin(user):
         pages.insert(0, "관리자")
     page=st.radio("메뉴",pages)
