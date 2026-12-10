@@ -55,7 +55,7 @@ def mts_style(frame, change_col, price_cols=()):
         for col in row.index:
             style = f"color: {color}; font-weight: 700;" if col in price_cols or col == change_col else ""
             if rank <= 3 and col not in {"순위", "rank"}:
-                style += " filter: blur(5px); opacity: 0.55;"
+                style += " filter: blur(8px); opacity: 0.35; user-select: none;"
             styles.append(style)
         return styles
     styled = frame.style.apply(paint_row, axis=1)
