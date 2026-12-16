@@ -86,6 +86,8 @@ with st.sidebar:
             st.success("관리자 권한 활성화")
         if st.button("로그아웃", key="auth_logout", use_container_width=True):
             sign_out(auth_client)
+            # Logged-out visitors return to the public guide instead of a gated analysis menu.
+            st.session_state["menu_page"] = "서비스 안내"
             st.rerun()
     else:
         auth_tab, signup_tab, reset_tab = st.tabs(["로그인", "회원가입", "비밀번호 재설정"])
@@ -97,6 +99,8 @@ with st.sidebar:
             if login_submit:
                 try:
                     if sign_in(auth_client, login_email.strip(), login_password):
+                        # Members land on the integrated intelligence screen right after signing in.
+                        st.session_state["menu_page"] = "통합 인텔리전스"
                         st.rerun()
                 except Exception as exc:
                     st.error("로그인에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.")
@@ -119,6 +123,7 @@ with st.sidebar:
                         created_session = sign_up(auth_client, signup_email.strip(), signup_password, signup_name.strip())
                         if created_session:
                             st.success("회원가입 및 로그인이 완료되었습니다.")
+                            st.session_state["menu_page"] = "통합 인텔리전스"
                             st.rerun()
                         else:
                             st.success("가입 요청이 접수되었습니다. 이메일 인증 링크를 확인한 뒤 로그인해 주세요.")
@@ -141,29 +146,42 @@ with st.sidebar:
     pages=["통합 인텔리전스","오늘의 추천주 TOP 3","오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","수급 분석","커뮤니티 게시판","문의 및 운영정보","이용약관","서비스 안내","투자 학습 가이드","개인정보처리방침","투자위험고지"]
     if is_admin(user):
         pages.insert(0, "관리자")
-    page=st.radio("메뉴",pages)
+    # 로그인하지 않은 방문자(검색·광고 심사 크롤러 포함)는 공개 안내 페이지에서 시작하고,
+    # 로그인한 회원은 시장 분석 화면(통합 인텔리전스)에서 시작합니다.
+    default_page = "통합 인텔리전스" if user else "서비스 안내"
+    if default_page not in pages:
+        default_page = pages[0]
+    if st.session_state.get("menu_page") not in pages:
+        st.session_state["menu_page"] = default_page
+    page=st.radio("메뉴",pages,key="menu_page")
     st.divider()
-    demo=st.toggle("데모 데이터 사용",value=not settings["kis_ready"],help="데모 데이터는 실제 시세가 아닌 가상 예시입니다.")
-    count=st.select_slider("분석 범위",options=[20,30,50,80,120],value=30)
-    if settings["kis_ready"] and not demo:
-        st.success("한국투자증권 API 키 설정 확인")
-        st.caption("API 환경: " + ("모의투자" if settings.get("kis_env") in {"demo","paper","virtual","모의"} else "실전투자"))
-        if st.button("실시간 현재가 새로고침", use_container_width=True):
-            get_live_quotes.clear()
+    # 분석 데이터 설정과 운영 상태는 회원 화면에서만 보여줍니다. 비회원에게는 공개 콘텐츠 안내만 남깁니다.
+    demo=bool(not settings["kis_ready"])
+    count=30
+    if user is not None:
+        demo=st.toggle("데모 데이터 사용",value=not settings["kis_ready"],help="데모 데이터는 실제 시세가 아닌 가상 예시입니다.")
+        count=st.select_slider("분석 범위",options=[20,30,50,80,120],value=30)
+        if settings["kis_ready"] and not demo:
+            st.success("한국투자증권 API 키 설정 확인")
+            st.caption("API 환경: " + ("모의투자" if settings.get("kis_env") in {"demo","paper","virtual","모의"} else "실전투자"))
+            if st.button("실시간 현재가 새로고침", use_container_width=True):
+                get_live_quotes.clear()
+                st.rerun()
+        elif not settings["kis_ready"]:
+            st.warning("KIS 실시간 시세 API 미설정")
+        if settings.get("krx_ready"):
+            st.success("KRX 로그인 정보 설정 확인")
+        else:
+            st.warning("KRX_ID / KRX_PW 미설정: 실제 종목 분석 데이터를 불러오려면 KRX 회원 로그인 정보가 필요합니다.")
+            with st.expander("KRX 데이터 연결 설정 방법"):
+                st.markdown("1. [KRX 정보데이터시스템](https://data.krx.co.kr)에 회원가입합니다.\n2. Streamlit Cloud → 앱 → Settings → Secrets에 아래 두 항목을 추가합니다.\n3. 저장 후 앱을 재부팅합니다.")
+                st.code('KRX_ID = "KRX_로그인_ID"\nKRX_PW = "KRX_로그인_비밀번호"', language="toml")
+                st.caption("KRX 비밀번호는 GitHub 코드나 채팅에 입력하지 말고 Streamlit Secrets에만 저장하세요.")
+        if st.button("데이터 다시 분석",use_container_width=True):
+            st.cache_data.clear()
             st.rerun()
-    elif not settings["kis_ready"]:
-        st.warning("KIS 실시간 시세 API 미설정")
-    if settings.get("krx_ready"):
-        st.success("KRX 로그인 정보 설정 확인")
     else:
-        st.warning("KRX_ID / KRX_PW 미설정: 실제 종목 분석 데이터를 불러오려면 KRX 회원 로그인 정보가 필요합니다.")
-        with st.expander("KRX 데이터 연결 설정 방법"):
-            st.markdown("1. [KRX 정보데이터시스템](https://data.krx.co.kr)에 회원가입합니다.\n2. Streamlit Cloud → 앱 → Settings → Secrets에 아래 두 항목을 추가합니다.\n3. 저장 후 앱을 재부팅합니다.")
-            st.code('KRX_ID = "KRX_로그인_ID"\nKRX_PW = "KRX_로그인_비밀번호"', language="toml")
-            st.caption("KRX 비밀번호는 GitHub 코드나 채팅에 입력하지 말고 Streamlit Secrets에만 저장하세요.")
-    if st.button("데이터 다시 분석",use_container_width=True):
-        st.cache_data.clear()
-        st.rerun()
+        st.caption("시장 분석·종목 화면은 무료 회원가입 후 이용할 수 있습니다. 서비스 안내와 투자 학습 가이드, 커뮤니티 게시판은 로그인 없이 열람할 수 있습니다.")
 
 # 게시판과 공개 안내 메뉴는 비회원 열람을 허용하고, 분석 메뉴는 로그인 후 이용합니다.
 public_pages = {
@@ -175,6 +193,12 @@ public_pages = {
     "개인정보처리방침",
     "투자위험고지",
 }
+
+def _go_to(target_page):
+    """Switch the sidebar menu from a public-content button or link."""
+    st.session_state["menu_page"] = target_page
+
+
 if auth_client is None:
     st.sidebar.caption("회원 기능은 Supabase 연결 후 활성화됩니다.")
 elif user is None and page not in public_pages:
@@ -186,9 +210,17 @@ elif user is None and page not in public_pages:
         unsafe_allow_html=True,
     )
     st.info("왼쪽 메뉴의 로그인 탭에서 로그인하거나 회원가입해 주세요.")
+    st.markdown("#### 로그인 없이 바로 볼 수 있는 페이지")
+    gate_cols = st.columns(3)
+    with gate_cols[0]:
+        st.button("서비스 안내 보기", key="gate_service", on_click=_go_to, args=("서비스 안내",), use_container_width=True)
+    with gate_cols[1]:
+        st.button("투자 학습 가이드 보기", key="gate_guide", on_click=_go_to, args=("투자 학습 가이드",), use_container_width=True)
+    with gate_cols[2]:
+        st.button("커뮤니티 게시판 보기", key="gate_board", on_click=_go_to, args=("커뮤니티 게시판",), use_container_width=True)
     st.stop()
 
-if page != "커뮤니티 게시판":
+if page != "커뮤니티 게시판" and not (page == "서비스 안내" and user is None):
     st.markdown('<div class="hero"><div class="eyebrow">✦ DAILY MARKET INTELLIGENCE</div><h1>시장의 다음 장면을<br>한발 먼저 발견하세요.</h1><p>5·20·60·120일 이동평균, 거래량, RSI, MACD, 거래대금을 종합해 관심 종목을 스크리닝합니다.<br>외국인·기관의 최근 확정 수급을 보조 점수에 제한 반영하며,  점수는 수익을 예측하거나 보장하지 않습니다.</p></div>',unsafe_allow_html=True)
 
 @st.cache_data(ttl=300,show_spinner=False)
@@ -293,11 +325,11 @@ if page == "수급 분석":
         st.warning("KRX에서 조회된 수급 데이터가 없습니다. 장중 실시간 추정 수급은 별도 데이터 공급 계약이 필요합니다.")
     st.caption("종목 랭킹에는 최근 5거래일 외국인·기관 순매수 방향을 최대 ±2점의 보조 점수로 반영합니다. 장중 실시간 추정치가 아니며, 성과 검증 전의 초기 가중치입니다.")
 
-if page != "커뮤니티 게시판" and not ranked.empty and "rank" in ranked.columns:
+if page != "커뮤니티 게시판" and page not in public_info_pages and not ranked.empty and "rank" in ranked.columns:
     ranked = ranked[pd.to_numeric(ranked["rank"], errors="coerce") <= 10].copy()
 top = ranked.head(10).copy()
 
-if page != "커뮤니티 게시판":
+if page != "커뮤니티 게시판" and page not in public_info_pages:
     if demo:
         st.warning("데모 모드: 표시되는 종목 가격 및 분석 데이터는 가상 데이터입니다. 실제 시장 데이터나 투자 추천이 아닙니다.")
     else:
@@ -761,6 +793,14 @@ elif page=="추천 성과":
         st.dataframe(mts_style(perf.head(10).rename(columns={"rank":"순위"}), "등락률(%)" if "등락률(%)" in perf.columns else "change_pct"),use_container_width=True,hide_index=True)
     st.caption("현재는 추천 시점 기록만 저장합니다. 실제 누적 수익률 및 벤치마크 대비 성과 검증은 구현되어 있지 않습니다.")
 elif page == "서비스 안내":
+    if user is None:
+        st.markdown("""
+        <div class="board-hero">
+          <div class="board-kicker">PICKSTOCK AI · PUBLIC GUIDE</div>
+          <h1>회원가입 없이 바로 읽는 한국 주식 인텔리전스</h1>
+          <p>PICKSTOCK AI는 KOSPI·KOSDAQ 공개 시세 데이터로 이동평균·거래량·RSI·MACD·거래대금을 계산해 종목의 가격 흐름을 비교하는 정보 제공 서비스입니다. 아래 서비스 소개와 투자 학습 가이드, 커뮤니티 게시판은 로그인 없이 바로 열람할 수 있습니다.</p>
+        </div>
+        """, unsafe_allow_html=True)
     st.subheader("PICKSTOCK AI | 서비스 소개와 분석 방법")
     st.write("PICKSTOCK AI는 국내 주식시장에 관심이 있는 이용자가 공개 시장 데이터와 기술적 분석의 기초를 이해하고 종목별 가격 흐름을 비교하도록 만든 정보 제공 서비스입니다.")
     st.markdown("""
@@ -780,6 +820,19 @@ elif page == "서비스 안내":
     데이터 출처와 점수에 포함하지 않은 항목을 공개하고, 기술적 지표의 후행성 및 오신호 가능성도 함께 설명합니다. 데모 모드에서는 가상 예시 데이터임을 표시합니다. 게시판의 광고성·도배성·불법 콘텐츠는 운영 정책에 따라 관리합니다.
     """)
     st.info("처음 방문하셨다면 '투자 학습 가이드'와 '투자위험고지'를 함께 읽어보세요.")
+    st.markdown("### 로그인 없이 볼 수 있는 공개 콘텐츠")
+    st.caption("아래 페이지는 회원가입 없이 누구나 열람할 수 있습니다. 시장 분석·종목 화면과 글쓰기는 무료 회원가입 후 이용할 수 있습니다.")
+    public_cols = st.columns(3)
+    with public_cols[0]:
+        st.markdown("**📘 투자 학습 가이드**\n\n이동평균선·거래량·RSI·MACD·거래대금을 스스로 읽는 순서를 7단계로 정리한 교육 자료입니다.")
+        st.button("투자 학습 가이드 열기", key="landing_guide", on_click=_go_to, args=("투자 학습 가이드",), use_container_width=True)
+    with public_cols[1]:
+        st.markdown("**💬 커뮤니티 게시판**\n\n시장 흐름과 종목 의견을 나누는 공개 게시판입니다. 읽기는 로그인 없이 가능하고, 글쓰기는 회원에게 제공됩니다.")
+        st.button("커뮤니티 게시판 열기", key="landing_board", on_click=_go_to, args=("커뮤니티 게시판",), use_container_width=True)
+    with public_cols[2]:
+        st.markdown("**⚠️ 투자위험고지**\n\n이 서비스가 제공하지 않는 것과 투자 판단의 책임 범위를 안내합니다.")
+        st.button("투자위험고지 열기", key="landing_risk", on_click=_go_to, args=("투자위험고지",), use_container_width=True)
+    st.caption("그 밖에 이용약관 · 개인정보처리방침 · 문의 및 운영정보도 왼쪽 메뉴에서 로그인 없이 확인할 수 있습니다.")
 elif page == "투자 학습 가이드":
     st.subheader("투자 학습 가이드 | 기술적 지표를 읽는 순서")
     st.markdown("""
