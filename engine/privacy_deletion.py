@@ -6,27 +6,44 @@ with a Supabase service-role client. Never expose that client to the browser.
 
 
 def get_member_data_summary(admin_client, user_id):
-    """Count community records owned by a member before an irreversible deletion."""
+    """Count community records and detect other members' comments on owned posts."""
     if admin_client is None:
         raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY 설정이 필요합니다.")
 
     posts = (
         admin_client.table("board_posts")
-        .select("id", count="exact", head=True)
+        .select("id", count="exact")
         .eq("author_id", str(user_id))
+        .limit(1001)
         .execute()
     )
+    post_ids = [row["id"] for row in (posts.data or [])]
+    post_count = int(posts.count or 0)
+    if post_count > 1000:
+        raise RuntimeError("게시글이 1,000개를 초과합니다. 자동 삭제를 중단하고 Supabase에서 페이지 단위로 수동 검토해야 합니다.")
+
     comments = (
         admin_client.table("board_comments")
         .select("id", count="exact", head=True)
         .eq("author_id", str(user_id))
         .execute()
     )
-    return {
-        "posts": int(posts.count or 0),
-        "comments": int(comments.count or 0),
-    }
+    other_comments = 0
+    if post_ids:
+        dependent = (
+            admin_client.table("board_comments")
+            .select("id", count="exact", head=True)
+            .in_("post_id", post_ids)
+            .neq("author_id", str(user_id))
+            .execute()
+        )
+        other_comments = int(dependent.count or 0)
 
+    return {
+        "posts": post_count,
+        "comments": int(comments.count or 0),
+        "other_comments_on_posts": other_comments,
+    }
 
 def delete_member_and_data(admin_client, user_id):
     """Delete a member's own comments, posts, then Auth account.
@@ -39,6 +56,12 @@ def delete_member_and_data(admin_client, user_id):
         raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY 설정이 필요합니다.")
 
     summary = get_member_data_summary(admin_client, user_id)
+    if summary["other_comments_on_posts"]:
+        raise RuntimeError(
+            "회원 게시글에 다른 회원의 댓글 "
+            f'{summary["other_comments_on_posts"]}개가 연결되어 있습니다. '
+            "제3자 댓글을 보호하기 위해 자동 삭제를 중단했습니다. 게시글·댓글 관계를 수동 검토해 주세요."
+        )
 
     # Remove the member's own comments before their posts.
     (
