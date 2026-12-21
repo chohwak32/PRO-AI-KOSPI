@@ -46,14 +46,24 @@ def sign_up(client, email, password, display_name):
     return False
 
 def sign_in(client, email, password):
+    """Authenticate and persist only a confirmed Supabase session in Streamlit state."""
+    if client is None:
+        raise RuntimeError("Supabase 연결이 없습니다. SUPABASE_URL과 SUPABASE_ANON_KEY를 확인해 주세요.")
+    email = (email or "").strip()
+    if not email or not password:
+        raise ValueError("이메일과 비밀번호를 모두 입력해 주세요.")
+
     result = client.auth.sign_in_with_password({"email": email, "password": password})
-    if result.user:
-        st.session_state["auth_user"] = {
-            "id": result.user.id,
-            "email": result.user.email,
-            "display_name": (result.user.user_metadata or {}).get("display_name", email.split("@")[0])
-        }
-    return result.user is not None
+    if not result.user or not result.session:
+        st.session_state.pop("auth_user", None)
+        raise RuntimeError("Supabase 로그인 응답에 유효한 세션이 없습니다. 이메일 인증 상태와 Supabase Auth 설정을 확인해 주세요.")
+
+    st.session_state["auth_user"] = {
+        "id": result.user.id,
+        "email": result.user.email,
+        "display_name": (result.user.user_metadata or {}).get("display_name", email.split("@")[0])
+    }
+    return True
 
 def sign_out(client):
     try:
