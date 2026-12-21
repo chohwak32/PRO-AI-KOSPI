@@ -347,7 +347,7 @@ export default {
       return new Response("Method Not Allowed", {status:405,headers:{"allow":"GET, HEAD"}});
     }
     if (url.pathname === "/robots.txt") {
-      return new Response("User-agent: *\\nAllow: /\\nSitemap: https://pickstockai.com.de/sitemap.xml\\n", {status:200,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}});
+      return new Response("User-agent: *\nAllow: /\nSitemap: https://pickstockai.com.de/sitemap.xml\n", {status:200,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}});
     }
     if (url.pathname === "/sitemap.xml") {
       const sitemapPaths = Object.keys(pages);
