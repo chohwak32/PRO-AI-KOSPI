@@ -10,7 +10,7 @@ from engine.config import get_settings
 from engine.investor_macro import get_investor_flows, get_investor_flow_history
 from engine.research_sources import load_public_research
 from engine.board import CATEGORIES, list_posts, get_post, create_post, list_comments, create_comment, delete_post, delete_comment
-from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban, delete_member
+from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban
 from engine.privacy_deletion import get_member_data_summary, delete_member_and_data
 
 st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide",initial_sidebar_state="collapsed")
