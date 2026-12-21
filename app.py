@@ -11,6 +11,7 @@ from engine.investor_macro import get_investor_flows, get_investor_flow_history
 from engine.research_sources import load_public_research
 from engine.board import CATEGORIES, list_posts, get_post, create_post, list_comments, create_comment, delete_post, delete_comment
 from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban, delete_member
+from engine.privacy_deletion import get_member_data_summary, delete_member_and_data
 
 st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide",initial_sidebar_state="collapsed")
 st.markdown("""
@@ -476,22 +477,51 @@ if page=="관리자":
                             except Exception:
                                 st.error("회원 정지에 실패했습니다.")
 
-                st.markdown("#### 회원 영구 삭제")
+                st.markdown("#### 회원 및 관련 데이터 영구 삭제")
                 if chosen_email.strip().lower() == "bluse323@gmail.com" or chosen_email.strip().lower() == str(user.get("email", "")).strip().lower():
                     st.info("관리자 계정 및 현재 로그인한 계정은 삭제할 수 없습니다.")
                 else:
-                    st.warning("영구 삭제하면 Supabase Auth 회원 계정이 삭제되며 되돌릴 수 없습니다. 관련 사용자 데이터가 별도 테이블에 있다면 별도 정리 정책이 필요합니다.")
-                    confirm_delete = st.checkbox(
-                        f"{chosen_email} 회원 계정을 영구 삭제하는 것에 동의합니다.",
-                        key="confirm_delete_" + str(chosen_id)
-                    )
-                    if st.button("회원 계정 영구 삭제", key="admin_delete_member", type="primary", disabled=not confirm_delete):
-                        try:
-                            delete_member(admin_client, chosen_id)
-                            st.success("회원 계정을 영구 삭제했습니다.")
-                            st.rerun()
-                        except Exception as exc:
-                            st.error("회원 삭제 실패: " + str(exc)[:240])
+                    st.warning("주의: 삭제는 되돌릴 수 없습니다. 선택 회원이 작성한 게시글과 댓글을 삭제한 뒤 Supabase Auth 계정을 삭제합니다. 삭제된 게시글에 다른 회원의 댓글이 연결되어 있어 게시글 삭제가 거부되면 계정 삭제는 진행되지 않으며, 먼저 데이터 관계를 확인해야 합니다.")
+                    try:
+                        deletion_summary = get_member_data_summary(admin_client, chosen_id)
+                        st.write(
+                            f"삭제 예정 데이터 — 게시글: **{deletion_summary['posts']}개**, "
+                            f"댓글: **{deletion_summary['comments']}개**"
+                        )
+                        typed_email = st.text_input(
+                            "실행 확인을 위해 선택 회원 이메일을 그대로 입력하세요.",
+                            key="privacy_delete_email_" + str(chosen_id),
+                            placeholder=chosen_email
+                        )
+                        confirm_delete = st.checkbox(
+                            "게시글·댓글 및 Supabase Auth 계정의 영구 삭제를 확인했습니다.",
+                            key="privacy_delete_confirm_" + str(chosen_id)
+                        )
+                        can_delete = (
+                            typed_email.strip().lower() == chosen_email.strip().lower()
+                            and confirm_delete
+                        )
+                        if st.button(
+                            "관련 데이터와 회원 계정 영구 삭제",
+                            key="admin_delete_member_and_data",
+                            type="primary",
+                            disabled=not can_delete
+                        ):
+                            try:
+                                result = delete_member_and_data(admin_client, chosen_id)
+                                st.success(
+                                    "삭제 처리 완료 — 게시글 "
+                                    f"{result['posts']}개, 댓글 {result['comments']}개 및 회원 계정을 삭제했습니다."
+                                )
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(
+                                    "삭제 작업이 완료되지 않았습니다. 일부 데이터가 이미 삭제되었을 수 있습니다. "
+                                    "Supabase의 게시글·댓글 관계와 Auth 계정 상태를 확인한 뒤 재처리하세요. "
+                                    + str(exc)[:240]
+                                )
+                    except Exception as exc:
+                        st.error("삭제 대상 데이터를 조회하지 못해 삭제를 중단했습니다: " + str(exc)[:240])
             else:
                 st.info("아직 가입한 회원이 없습니다.")
         except Exception:
