@@ -90,6 +90,10 @@ def mts_style(frame, change_col, price_cols=()):
 auth_client = get_supabase_client()
 user = current_user()
 
+# Safe defaults for visitors who are not logged in.
+demo = bool(not settings["kis_ready"])
+count = 30
+
 # Keep member settings in the sidebar; primary navigation and login are placed
 # in the main page so they remain visible and usable on mobile screens.
 with st.sidebar:
@@ -215,7 +219,7 @@ public_pages = {
 }
 
 def _go_to(target_page):
-    """Switch the sidebar menu from a public-content button or link."""
+    """Switch the top navigation menu from a public-content button or link."""
     st.session_state["menu_page"] = target_page
 
 
@@ -229,7 +233,7 @@ elif user is None and page not in public_pages:
         '시장 분석 및 종목 관련 메뉴는 로그인 후 이용해 주세요.</p></div>',
         unsafe_allow_html=True,
     )
-    st.info("왼쪽 메뉴의 로그인 탭에서 로그인하거나 회원가입해 주세요.")
+    st.info("화면 상단의 회원 로그인 영역에서 로그인하거나 회원가입해 주세요.")
     st.markdown("#### 로그인 없이 바로 볼 수 있는 페이지")
     gate_cols = st.columns(3)
     with gate_cols[0]:
