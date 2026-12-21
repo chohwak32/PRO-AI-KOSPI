@@ -20,6 +20,21 @@ html,body,[class*="css"]{font-family:'DM Sans','Noto Sans KR',sans-serif}
 .stApp{background:radial-gradient(ellipse at 70% -10%,#1b3150 0%,#080d18 45%);color:#f4f7fc}
 .block-container{max-width:1440px;padding-top:1.5rem}
 [data-testid="stSidebar"]{background:#0d1524}
+.top-nav-label{color:#57e3b0;font-size:12px;letter-spacing:.12em;font-weight:800;margin:0 0 6px}
+div[role="radiogroup"][aria-label="페이지 메뉴"]{gap:6px;flex-wrap:wrap}
+div[role="radiogroup"][aria-label="페이지 메뉴"] label{border:1px solid #2a3d57;border-radius:999px;padding:5px 12px;background:#101c2c}
+@media(max-width:768px){
+ .block-container{padding:0.55rem 0.75rem 2rem}
+ .hero{padding:18px 16px;border-radius:15px}
+ .hero h1{font-size:27px}
+ div[data-testid="stForm"]{padding:10px!important;margin:0!important}
+ div[data-testid="stForm"] input{min-height:38px}
+ div[data-testid="stTabs"] button{font-size:13px;padding:7px 8px}
+ div[role="radiogroup"][aria-label="페이지 메뉴"]{display:flex;flex-wrap:wrap;gap:5px}
+ div[role="radiogroup"][aria-label="페이지 메뉴"] label{padding:4px 9px;font-size:12px}
+ div[data-testid="stVerticalBlockBorderWrapper"]{padding:10px!important}
+}
+
 [data-testid="stMetric"]{background:#111a2b;border:1px solid #243149;padding:15px;border-radius:15px}
 .hero{padding:30px;border:1px solid #2b3d58;border-radius:22px;background:linear-gradient(115deg,#182b43,#0d1829);margin-bottom:20px}
 .eyebrow{color:#57e3b0;font-size:12px;letter-spacing:.15em;font-weight:800}
@@ -74,35 +89,78 @@ def mts_style(frame, change_col, price_cols=()):
 # Supabase email/password authentication
 auth_client = get_supabase_client()
 user = current_user()
+
+# Keep member settings in the sidebar; primary navigation and login are placed
+# in the main page so they remain visible and usable on mobile screens.
 with st.sidebar:
-    st.markdown("---")
-    st.markdown("### 회원 서비스")
-    if auth_client is None:
-        st.warning("회원가입 기능을 활성화하려면 Streamlit 앱 설정 → Secrets에 SUPABASE_URL과 SUPABASE_ANON_KEY를 등록하세요.")
-    elif user:
+    if user is not None:
+        st.markdown("### 회원 서비스")
         st.success("로그인: " + str(user.get("display_name") or user.get("email")))
         st.caption(str(user.get("email", "")))
         if is_admin(user):
             st.success("관리자 권한 활성화")
         if st.button("로그아웃", key="auth_logout", use_container_width=True):
             sign_out(auth_client)
-            # Logged-out visitors return to the public guide instead of a gated analysis menu.
             st.session_state["menu_page"] = "서비스 안내"
             st.rerun()
+        demo=bool(not settings["kis_ready"])
+        count=30
+        demo=st.toggle("데모 데이터 사용",value=not settings["kis_ready"],help="데모 데이터는 실제 시세가 아닌 가상 예시입니다.")
+        count=st.select_slider("분석 범위",options=[20,30,50,80,120],value=30)
+        if settings["kis_ready"] and not demo:
+            st.success("한국투자증권 API 키 설정 확인")
+            st.caption("API 환경: " + ("모의투자" if settings.get("kis_env") in {"demo","paper","virtual","모의"} else "실전투자"))
+            if st.button("실시간 현재가 새로고침", use_container_width=True):
+                get_live_quotes.clear()
+                st.rerun()
+        elif not settings["kis_ready"]:
+            st.warning("KIS 실시간 시세 API 미설정")
+        if settings.get("krx_ready"):
+            st.success("KRX 로그인 정보 설정 확인")
+        else:
+            st.warning("KRX_ID / KRX_PW 미설정: 실제 종목 분석 데이터를 불러오려면 KRX 회원 로그인 정보가 필요합니다.")
+            with st.expander("KRX 데이터 연결 설정 방법"):
+                st.markdown("1. [KRX 정보데이터시스템](https://data.krx.co.kr)에 회원가입합니다.\\n2. Streamlit Cloud → 앱 → Settings → Secrets에 아래 두 항목을 추가합니다.\\n3. 저장 후 앱을 재부팅합니다.")
+                st.code('KRX_ID = "KRX_로그인_ID"\\nKRX_PW = "KRX_로그인_비밀번호"', language="toml")
+                st.caption("KRX 비밀번호는 GitHub 코드나 채팅에 입력하지 말고 Streamlit Secrets에만 저장하세요.")
+        if st.button("데이터 다시 분석",use_container_width=True):
+            st.cache_data.clear()
+            st.rerun()
     else:
+        st.caption("회원 로그인 및 데이터 설정은 화면 상단에서 이용할 수 있습니다.")
+
+pages=["통합 인텔리전스","오늘의 추천주 TOP 3","오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","수급 분석","커뮤니티 게시판","문의 및 운영정보","이용약관","서비스 안내","투자 학습 가이드","개인정보처리방침","투자위험고지"]
+if is_admin(user):
+    pages.insert(0, "관리자")
+default_page = "통합 인텔리전스" if user else "서비스 안내"
+if default_page not in pages:
+    default_page = pages[0]
+if st.session_state.get("menu_page") not in pages:
+    st.session_state["menu_page"] = default_page
+
+# A compact horizontal navigation bar is easier to discover than a hidden
+# mobile sidebar. Streamlit wraps the choices on narrow screens.
+st.markdown('<div class="top-nav-label">PICKSTOCK AI · 메뉴</div>', unsafe_allow_html=True)
+page=st.radio("페이지 메뉴",pages,key="menu_page",horizontal=True,label_visibility="collapsed")
+
+if auth_client is None:
+    st.info("회원 기능은 Supabase 연결 후 활성화됩니다.")
+elif user is None:
+    with st.container(border=True):
+        st.markdown("#### 회원 로그인")
+        st.caption("로그인 후 시장 분석 및 종목별 기능을 이용할 수 있습니다.")
         auth_tab, signup_tab, reset_tab = st.tabs(["로그인", "회원가입", "비밀번호 재설정"])
         with auth_tab:
-            with st.form("login_form"):
+            with st.form("login_form", clear_on_submit=False):
                 login_email = st.text_input("이메일", key="login_email")
                 login_password = st.text_input("비밀번호", type="password", key="login_password")
                 login_submit = st.form_submit_button("로그인", use_container_width=True)
             if login_submit:
                 try:
                     if sign_in(auth_client, login_email.strip(), login_password):
-                        # Members land on the integrated intelligence screen right after signing in.
                         st.session_state["menu_page"] = "통합 인텔리전스"
                         st.rerun()
-                except Exception as exc:
+                except Exception:
                     st.error("로그인에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.")
         with signup_tab:
             with st.form("signup_form"):
@@ -139,49 +197,6 @@ with st.sidebar:
                     st.success("비밀번호 재설정 안내 이메일을 확인해 주세요.")
                 except Exception:
                     st.error("메일 발송에 실패했습니다. 이메일 주소와 Supabase 설정을 확인해 주세요.")
-
-with st.sidebar:
-    st.markdown("## ✦ PICKSTOCK AI")
-    st.caption("KOREA STOCK INTELLIGENCE")
-    pages=["통합 인텔리전스","오늘의 추천주 TOP 3","오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","수급 분석","커뮤니티 게시판","문의 및 운영정보","이용약관","서비스 안내","투자 학습 가이드","개인정보처리방침","투자위험고지"]
-    if is_admin(user):
-        pages.insert(0, "관리자")
-    # 로그인하지 않은 방문자(검색·광고 심사 크롤러 포함)는 공개 안내 페이지에서 시작하고,
-    # 로그인한 회원은 시장 분석 화면(통합 인텔리전스)에서 시작합니다.
-    default_page = "통합 인텔리전스" if user else "서비스 안내"
-    if default_page not in pages:
-        default_page = pages[0]
-    if st.session_state.get("menu_page") not in pages:
-        st.session_state["menu_page"] = default_page
-    page=st.radio("메뉴",pages,key="menu_page")
-    st.divider()
-    # 분석 데이터 설정과 운영 상태는 회원 화면에서만 보여줍니다. 비회원에게는 공개 콘텐츠 안내만 남깁니다.
-    demo=bool(not settings["kis_ready"])
-    count=30
-    if user is not None:
-        demo=st.toggle("데모 데이터 사용",value=not settings["kis_ready"],help="데모 데이터는 실제 시세가 아닌 가상 예시입니다.")
-        count=st.select_slider("분석 범위",options=[20,30,50,80,120],value=30)
-        if settings["kis_ready"] and not demo:
-            st.success("한국투자증권 API 키 설정 확인")
-            st.caption("API 환경: " + ("모의투자" if settings.get("kis_env") in {"demo","paper","virtual","모의"} else "실전투자"))
-            if st.button("실시간 현재가 새로고침", use_container_width=True):
-                get_live_quotes.clear()
-                st.rerun()
-        elif not settings["kis_ready"]:
-            st.warning("KIS 실시간 시세 API 미설정")
-        if settings.get("krx_ready"):
-            st.success("KRX 로그인 정보 설정 확인")
-        else:
-            st.warning("KRX_ID / KRX_PW 미설정: 실제 종목 분석 데이터를 불러오려면 KRX 회원 로그인 정보가 필요합니다.")
-            with st.expander("KRX 데이터 연결 설정 방법"):
-                st.markdown("1. [KRX 정보데이터시스템](https://data.krx.co.kr)에 회원가입합니다.\n2. Streamlit Cloud → 앱 → Settings → Secrets에 아래 두 항목을 추가합니다.\n3. 저장 후 앱을 재부팅합니다.")
-                st.code('KRX_ID = "KRX_로그인_ID"\nKRX_PW = "KRX_로그인_비밀번호"', language="toml")
-                st.caption("KRX 비밀번호는 GitHub 코드나 채팅에 입력하지 말고 Streamlit Secrets에만 저장하세요.")
-        if st.button("데이터 다시 분석",use_container_width=True):
-            st.cache_data.clear()
-            st.rerun()
-    else:
-        st.caption("시장 분석·종목 화면은 무료 회원가입 후 이용할 수 있습니다. 서비스 안내와 투자 학습 가이드, 커뮤니티 게시판은 로그인 없이 열람할 수 있습니다.")
 
 # 게시판과 공개 안내 메뉴는 비회원 열람을 허용하고, 분석 메뉴는 로그인 후 이용합니다.
 public_pages = {
