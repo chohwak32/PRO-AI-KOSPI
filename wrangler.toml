@@ -1,3 +1,6 @@
 name = "pickstockai-site"
 main = "cloudflare-worker/src/index.js"
 compatibility_date = "2026-12-18"
+routes = [
+  { pattern = "pickstockai.com.de/*", zone_name = "pickstockai.com.de" }
+]
