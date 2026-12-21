@@ -486,8 +486,11 @@ if page=="관리자":
                         deletion_summary = get_member_data_summary(admin_client, chosen_id)
                         st.write(
                             f"삭제 예정 데이터 — 게시글: **{deletion_summary['posts']}개**, "
-                            f"댓글: **{deletion_summary['comments']}개**"
+                            f"본인 댓글: **{deletion_summary['comments']}개**, "
+                            f"게시글에 연결된 다른 회원 댓글: **{deletion_summary['other_comments_on_posts']}개**"
                         )
+                        if deletion_summary["other_comments_on_posts"]:
+                            st.warning("선택 회원의 게시글에 다른 회원의 댓글이 연결되어 있습니다. 제3자 댓글 보호를 위해 자동 삭제가 차단됩니다. 먼저 게시글·댓글 관계를 수동 검토해야 합니다.")
                         typed_email = st.text_input(
                             "실행 확인을 위해 선택 회원 이메일을 그대로 입력하세요.",
                             key="privacy_delete_email_" + str(chosen_id),
