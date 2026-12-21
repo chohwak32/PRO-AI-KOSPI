@@ -12,21 +12,19 @@ def get_member_data_summary(admin_client, user_id):
 
     posts = (
         admin_client.table("board_posts")
-        .select("id")
+        .select("id", count="exact", head=True)
         .eq("author_id", str(user_id))
-        .limit(1000)
         .execute()
     )
     comments = (
         admin_client.table("board_comments")
-        .select("id")
+        .select("id", count="exact", head=True)
         .eq("author_id", str(user_id))
-        .limit(1000)
         .execute()
     )
     return {
-        "posts": len(posts.data or []),
-        "comments": len(comments.data or []),
+        "posts": int(posts.count or 0),
+        "comments": int(comments.count or 0),
     }
 
 
