@@ -151,6 +151,11 @@ if user is None:
 default_page = "통합 인텔리전스" if user else "서비스 안내"
 if default_page not in pages:
     default_page = pages[0]
+# Apply navigation changes requested by a successful login/signup on the next
+# run, before the keyed radio widget is instantiated.
+pending_page = st.session_state.pop("menu_page_pending", None)
+if pending_page in pages:
+    st.session_state["menu_page"] = pending_page
 if st.session_state.get("menu_page") not in pages:
     st.session_state["menu_page"] = default_page
 
@@ -174,7 +179,7 @@ elif user is None:
             if login_submit:
                 try:
                     if sign_in(auth_client, login_email.strip(), login_password):
-                        st.session_state["menu_page"] = "통합 인텔리전스"
+                        st.session_state["menu_page_pending"] = "통합 인텔리전스"
                         st.rerun()
                 except Exception as exc:
                     error_text = str(exc).strip()
@@ -207,7 +212,7 @@ elif user is None:
                         created_session = sign_up(auth_client, signup_email.strip(), signup_password, signup_name.strip())
                         if created_session:
                             st.success("회원가입 및 로그인이 완료되었습니다.")
-                            st.session_state["menu_page"] = "통합 인텔리전스"
+                            st.session_state["menu_page_pending"] = "통합 인텔리전스"
                             st.rerun()
                         else:
                             st.success("가입 요청이 접수되었습니다. 이메일 인증 링크를 확인한 뒤 로그인해 주세요.")
