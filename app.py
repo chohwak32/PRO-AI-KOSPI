@@ -132,6 +132,11 @@ with st.sidebar:
 pages=["통합 인텔리전스","오늘의 추천주 TOP 3","오늘의 발견","AI 종목 랭킹","종목 딥다이브","추천 성과","수급 분석","커뮤니티 게시판","문의 및 운영정보","이용약관","서비스 안내","투자 학습 가이드","개인정보처리방침","투자위험고지"]
 if is_admin(user):
     pages.insert(0, "관리자")
+if user is None:
+    pages = [p for p in pages if p in {
+        "커뮤니티 게시판", "문의 및 운영정보", "이용약관",
+        "서비스 안내", "투자 학습 가이드", "개인정보처리방침", "투자위험고지"
+    }]
 default_page = "통합 인텔리전스" if user else "서비스 안내"
 if default_page not in pages:
     default_page = pages[0]
