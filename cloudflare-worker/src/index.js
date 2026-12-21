@@ -316,6 +316,10 @@ function renderPage(path) {
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escapeHtml(page.title)}</title><meta name="description" content="${escapeHtml(page.description)}">
     <meta name="robots" content="index,follow"><meta name="theme-color" content="#0b1423">
+    <meta property="og:type" content="website"><meta property="og:site_name" content="PICKSTOCK AI">
+    <meta property="og:title" content="${escapeHtml(page.title)}"><meta property="og:description" content="${escapeHtml(page.description)}">
+    <meta name="google-adsense-account" content="ca-pub-5984522447573948">
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5984522447573948" crossorigin="anonymous"></script>
     <link rel="canonical" href="https://pickstockai.com.de${path}">
     <style>
       :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1423;color:#eaf0f8;font-family:Arial,"Noto Sans KR",sans-serif;line-height:1.75}
@@ -352,14 +356,15 @@ export default {
     if (url.pathname === "/sitemap.xml") {
       const sitemapPaths = Object.keys(pages);
       const xml = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + sitemapPaths.map((p) => '<url><loc>https://pickstockai.com.de' + p + '</loc></url>').join("") + '</urlset>';
-      return new Response(xml, {status:200,headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}});
+      return new Response(request.method === "HEAD" ? null : xml, {status:200,headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}});
     }
     if (url.pathname === "/ads.txt") {
-      return new Response(ADS_TXT, {status:200,headers:{
+      const headers = {
         "content-type":"text/plain; charset=utf-8",
         "cache-control":"public, max-age=3600",
         "x-content-type-options":"nosniff"
-      }});
+      };
+      return new Response(request.method === "HEAD" ? null : ADS_TXT, {status:200,headers});
     }
     const response = renderPage(url.pathname.replace(/\/$/, "") || "/");
     if (response) {
