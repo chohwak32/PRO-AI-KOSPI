@@ -11,7 +11,7 @@ from engine.investor_macro import get_investor_flows, get_investor_flow_history
 from engine.research_sources import load_public_research
 from engine.board import CATEGORIES, list_posts, get_post, create_post, list_comments, create_comment, delete_post, delete_comment
 from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban
-from engine.privacy_deletion import get_member_data_summary, delete_member_and_data
+from engine.privacy_deletion import get_member_data_summary, delete_member_and_data, run_privacy_deletion_self_test
 
 st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide",initial_sidebar_state="collapsed")
 st.markdown("""
@@ -418,6 +418,19 @@ if page=="관리자":
         st.code('SUPABASE_SERVICE_ROLE_KEY = "Supabase Dashboard → Project Settings → API Keys → service_role (secret)"', language="toml")
         st.warning("이 키는 관리자 서버 기능 전용입니다. 채팅, GitHub 코드, 브라우저 코드에 입력하거나 공개하지 마세요.")
     else:
+        st.markdown('#### 개인정보 삭제 기능 자체 테스트')
+        st.caption('실제 회원과 분리된 임시 Auth 계정·게시글·댓글을 생성한 뒤 즉시 삭제하고, Supabase에서 삭제 여부를 확인합니다.')
+        st.warning('테스트 실행 중에는 임시 계정과 테스트 게시글·댓글이 생성됩니다. 실제 회원 데이터는 대상으로 삼지 않습니다.')
+        if st.button('임시 테스트 계정 생성 및 삭제 검증', key='privacy_deletion_self_test', type='secondary'):
+            try:
+                with st.spinner('임시 테스트 데이터를 생성하고 삭제·검증하고 있습니다...'):
+                    test_result = run_privacy_deletion_self_test(admin_client)
+                st.success('자체 테스트 통과 — 임시 게시글 ' + str(test_result['posts_deleted']) + '개, 댓글 ' + str(test_result['comments_deleted']) + '개 및 Auth 계정 삭제 확인')
+                st.caption('테스트 계정 이메일: ' + test_result['email'])
+            except Exception as exc:
+                st.error('자체 테스트를 완료하지 못했습니다. Supabase의 Auth·board_posts·board_comments 상태를 확인하세요.')
+                st.code(str(exc)[:500])
+
         try:
             members = list_members(admin_client)
             st.metric("전체 가입 회원", len(members))
