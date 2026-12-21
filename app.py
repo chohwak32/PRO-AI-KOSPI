@@ -12,7 +12,7 @@ from engine.research_sources import load_public_research
 from engine.board import CATEGORIES, list_posts, get_post, create_post, list_comments, create_comment, delete_post, delete_comment
 from engine.auth import get_supabase_client, current_user, sign_up, sign_in, sign_out, send_password_reset, is_admin, get_supabase_admin_client, list_members, update_member_profile, set_member_ban, delete_member
 
-st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide")
+st.set_page_config(page_title="PICKSTOCK AI | 한국 주식 인텔리전스",page_icon="✦",layout="wide",initial_sidebar_state="collapsed")
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;600;700;800&display=swap');
@@ -20,6 +20,13 @@ html,body,[class*="css"]{font-family:'DM Sans','Noto Sans KR',sans-serif}
 .stApp{background:radial-gradient(ellipse at 70% -10%,#1b3150 0%,#080d18 45%);color:#f4f7fc}
 .block-container{max-width:1440px;padding-top:1.5rem}
 [data-testid="stSidebar"]{background:#0d1524}
+/* Hide the empty Streamlit sidebar and its expand/collapse controls on mobile. */
+@media(max-width:768px){
+ [data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"],
+ [data-testid="collapsedControl"],button[kind="header"]{display:none!important}
+ section[data-testid="stMain"]{margin-left:0!important}
+}
+
 .top-nav-label{color:#57e3b0;font-size:12px;letter-spacing:.12em;font-weight:800;margin:0 0 6px}
 div[role="radiogroup"][aria-label="페이지 메뉴"]{gap:6px;flex-wrap:wrap}
 div[role="radiogroup"][aria-label="페이지 메뉴"] label{border:1px solid #2a3d57;border-radius:999px;padding:5px 12px;background:#101c2c}
