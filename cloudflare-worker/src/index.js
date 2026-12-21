@@ -1,5 +1,5 @@
 const STREAMLIT_APP = "https://chohwak32-pro-ai-kospi-app-ovo39e.streamlit.app";
-const ADS_TXT = "google.com, pub-5984522447573948, DIRECT, f08c47fec0942fa0\\n";
+const ADS_TXT = "google.com, pub-5984522447573948, DIRECT, f08c47fec0942fa0\n";
 
 const pages = {
   "/": {
@@ -172,7 +172,7 @@ export default {
         "x-content-type-options":"nosniff"
       }});
     }
-    const response = renderPage(url.pathname.replace(/\\/$/, "") || "/");
+    const response = renderPage(url.pathname.replace(/\/$/, "") || "/");
     if (response) {
       if (request.method === "HEAD") return new Response(null,{status:200,headers:response.headers});
       return response;
