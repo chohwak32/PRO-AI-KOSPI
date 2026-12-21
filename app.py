@@ -176,8 +176,18 @@ elif user is None:
                     if sign_in(auth_client, login_email.strip(), login_password):
                         st.session_state["menu_page"] = "통합 인텔리전스"
                         st.rerun()
-                except Exception:
-                    st.error("로그인에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.")
+                except Exception as exc:
+                    error_text = str(exc).strip()
+                    error_lower = error_text.lower()
+                    if "email not confirmed" in error_lower or "email_not_confirmed" in error_lower:
+                        st.error("이메일 인증이 완료되지 않았습니다. 가입한 이메일의 인증 링크를 먼저 확인해 주세요.")
+                    elif "invalid login credentials" in error_lower or "invalid_credentials" in error_lower:
+                        st.error("이메일 또는 비밀번호가 올바르지 않습니다. 비밀번호 재설정도 이용할 수 있습니다.")
+                    elif "too many requests" in error_lower or "rate limit" in error_lower:
+                        st.error("로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.")
+                    else:
+                        st.error("로그인 처리 중 오류가 발생했습니다. 아래 오류 내용을 운영자에게 전달해 주세요.")
+                        st.code(error_text[:500] if error_text else "상세 오류 메시지가 반환되지 않았습니다.")
         with signup_tab:
             with st.form("signup_form"):
                 signup_name = st.text_input("닉네임", max_chars=40)
