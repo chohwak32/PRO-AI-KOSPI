@@ -164,6 +164,12 @@ if st.session_state.get("menu_page") not in pages:
 st.markdown('<div class="top-nav-label">PICKSTOCK AI · 메뉴</div>', unsafe_allow_html=True)
 page=st.radio("페이지 메뉴",pages,key="menu_page",horizontal=True,label_visibility="collapsed")
 
+# Defense in depth: even if a stale or manipulated session selects this page,
+# non-admin users are stopped before any administrator UI or data is rendered.
+if page == "관리자" and not is_admin(user):
+    st.error("관리자 권한이 필요합니다. 일반 회원은 관리자 페이지에 접근할 수 없습니다.")
+    st.stop()
+
 if auth_client is None:
     st.info("회원 기능은 Supabase 연결 후 활성화됩니다.")
 elif user is None:
@@ -241,7 +247,9 @@ public_pages = {
 }
 
 def _go_to(target_page):
-    """Switch the top navigation menu from a public-content button or link."""
+    """Switch navigation safely; never route non-admin users to the admin page."""
+    if target_page == "관리자" and not is_admin(user):
+        target_page = "서비스 안내"
     st.session_state["menu_page"] = target_page
 
 
